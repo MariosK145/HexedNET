@@ -68,6 +68,8 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS, optional Actor Hit, optional bool bHasHi
         GetStartAndAim(CurrentStart, CurrentAim);
         BASAim.Roll = CurrentAim.Roll;
         bUseBAS = HexedNET.IsReasonableBAS(BASStart, BASAim, CurrentStart, CurrentAim, Instigator);
+        HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
+            BASAim, CurrentAim, Level.TimeSeconds - BAS.Timestamp);
         RTTDeviation = Client.GetRTTDeviation(Level.TimeSeconds - BAS.Timestamp);
     }
 }
@@ -111,6 +113,8 @@ function DoFireEffect()
         if (Level.NetMode != NM_Client || bClientFireEffect)
         {
             Instigator.MakeNoise(1.0);
+            if (Level.NetMode != NM_Client)
+                HexedNET.LogShot(Instigator, bUseBAS, BASStart, BASAim, GetCompensationTime());
             DoTrace(BASStart, BASAim);
         }
         bUseBAS = false;

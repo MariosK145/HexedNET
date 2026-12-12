@@ -3,3 +3,24 @@
 HexedNET started as a fork of [WSUTComp](https://github.com/zenakuten/WSUTComp) to extracts the lag compensation from the rest of features inside UTComp.
 Now it became its own implementation of lag compensation, with most of the code base entirely rewritten, although the underlying compensation techniques are the same.
 Releases are bundled together with HexedUT (see [HexedUT2k4](https://github.com/hexengraf/HexedUT2k4)), with detailed configuration instructions [here](https://github.com/hexengraf/HexedUT2k4/blob/master/CONFIGURATION.md).
+
+## Reconciliation diagnostics
+
+Set `bLogReconciliation=True` in `[HexedNET.MutHexedNET]` in the server's
+`HexedNET.ini` to log boosted shot validation and unresolved client/server
+target mismatches. Logs include shooter/target RTTs where available, timestamp
+age, firing-origin error, and rewind/search times. This is an INI-only debug
+setting and can produce substantial output; disable it after collecting a
+sample. These logs do not measure client mesh smoothing or game-type damage
+reduction.
+
+Compensation remains bounded after RTT/fire-delay adjustments, including the
+projectile-specific limit. Out-of-order ping replies cannot replace a newer
+reference, invalid timing statistics are rejected with warnings, and exact
+history lookups update the cached crouch posture before interpolation resumes.
+
+`bLogReconciliation` also enables per-shot logs: `HexedNET Shot` records each
+tracked pawn's rewound position and ray offset, and `HexedNET Trace` records
+what the authoritative trace hit. Lost or reordered packets can delay reliable
+fire RPCs beyond the compensation limit or leave a client's view of a target
+older than the RTT-based rewind; these logs make such cases visible.

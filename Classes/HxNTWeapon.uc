@@ -126,6 +126,7 @@ static function InstantFireTrace(MutHexedNET HexedNET,
                 Hit = HexedNET.RewoundTrace(WF.Weapon, HitLocation, HitNormal, End, Start);
             }
             HexedNET.UndoRewind();
+            HexedNET.LogTraceResult(WF.Instigator, Hit, HitLocation, bDoRecon, ClientHit);
             bRewind = false;
         }
         else

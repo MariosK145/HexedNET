@@ -21,6 +21,7 @@ var config bool bClientSideCollisions;
 var config int PingSpikeTolerance;
 var config bool bRubberbandingFix;
 var config bool bLinkMeshes;
+var config bool bLogReconciliation;
 var array<string> DisabledWeapons;
 var config string DisabledWeaponsList;
 
@@ -481,6 +482,16 @@ function Actor ReconTrace(Weapon Weapon,
         HitNormal = SavedHitNormal;
         Rewind(CompensationTime);
     }
+    if (bLogReconciliation && Expected != None && IsTracked(Expected) && Hit != Expected)
+        Log("HexedNET ReconMismatch: shooter=" $ Weapon.Instigator
+            $ " shooterID=" $ GetDiagnosticPlayerID(Weapon.Instigator)
+            $ " targetID=" $ GetDiagnosticPlayerID(Pawn(Expected))
+            $ " shooterPingMs=" $ GetDiagnosticPing(Weapon.Instigator)
+            $ " targetPingMs=" $ GetDiagnosticPing(Pawn(Expected))
+            $ " expected=" $ Expected $ " actual=" $ Hit
+            $ " rewindMs=" $ (CompensationTime * 1000)
+            $ " toleranceMs=" $ (GetPingSpikeTolerance() * 1000)
+            $ " targetNow=" $ Expected.Location $ " levelTime=" $ Level.TimeSeconds);
     return Hit;
 }
 
@@ -846,6 +857,83 @@ final function bool IsReasonableBAS(Vector BASStart,
             return Tracker.IsNearHistory(FiringPawn.Location + Diff, LocationErrorTolerance);
     }
     return false;
+}
+
+function LogBAS(Pawn Shooter, bool bAccepted, Vector StartError, Rotator Aim,
+                Rotator CurrentAim, float TimestampAge)
+{
+    if (bLogReconciliation)
+        Log("HexedNET BAS: shooter=" $ Shooter $ " accepted=" $ bAccepted
+            $ " shooterID=" $ GetDiagnosticPlayerID(Shooter)
+            $ " startError=" $ StartError
+            $ " shooterPingMs=" $ GetDiagnosticPing(Shooter)
+            $ " aimDot=" $ (Vector(Aim) dot Vector(CurrentAim))
+            $ " timestampAgeMs=" $ (TimestampAge * 1000)
+            $ " limitMs=" $ (GetCompensationLimit() * 1000)
+            $ " levelTime=" $ Level.TimeSeconds);
+}
+
+function LogShot(Pawn Shooter, bool bUsedBAS, Vector Start, Rotator Aim, float CompensationTime)
+{
+    local Vector Dir;
+    local Vector Offset;
+    local float Along;
+    local int i;
+
+    if (!bLogReconciliation)
+        return;
+    Dir = Vector(Aim);
+    Rewind(CompensationTime);
+    for (i = 0; i < PawnTrackers.Length; ++i)
+    {
+        if (PawnTrackers[i].Tracked == None || PawnTrackers[i].Tracked == Shooter)
+            continue;
+        Offset = PawnTrackers[i].Location - Start;
+        Along = Offset dot Dir;
+        Offset -= Dir * Along;
+        Log("HexedNET Shot: shooter=" $ Shooter
+            $ " shooterID=" $ GetDiagnosticPlayerID(Shooter)
+            $ " bas=" $ bUsedBAS $ " start=" $ Start $ " shooterNow=" $ Shooter.Location
+            $ " aim=" $ Aim $ " rewindMs=" $ (CompensationTime * 1000)
+            $ " target=" $ PawnTrackers[i].Tracked
+            $ " rewound=" $ PawnTrackers[i].Location
+            $ " targetNow=" $ PawnTrackers[i].Tracked.Location
+            $ " rayOffset=" $ Offset $ " along=" $ Along
+            $ " radius=" $ PawnTrackers[i].CollisionRadius
+            $ " height=" $ PawnTrackers[i].CollisionHeight
+            $ " levelTime=" $ Level.TimeSeconds);
+    }
+    UndoRewind();
+}
+
+function LogTraceResult(Pawn Shooter, Actor Hit, Vector HitLocation, bool bRecon, Actor ClientHit)
+{
+    if (bLogReconciliation)
+        Log("HexedNET Trace: shooter=" $ Shooter
+            $ " shooterID=" $ GetDiagnosticPlayerID(Shooter)
+            $ " hit=" $ Hit $ " hitLocation=" $ HitLocation
+            $ " recon=" $ bRecon $ " clientHit=" $ ClientHit
+            $ " levelTime=" $ Level.TimeSeconds);
+}
+
+function int GetDiagnosticPlayerID(Pawn P)
+{
+    if (P != None && P.PlayerReplicationInfo != None)
+        return P.PlayerReplicationInfo.PlayerID;
+    return -1;
+}
+
+function string GetDiagnosticPing(Pawn P)
+{
+    local HxNTClient Client;
+
+    if (P != None)
+    {
+        Client = GetClientReplicationInfo(PlayerController(P.Controller));
+        if (Client != None)
+            return string(Client.GetAveragePing() * 1000);
+    }
+    return "unavailable";
 }
 
 static final function bool IsTracked(Actor A)
