@@ -240,5 +240,5 @@ function DoBaseFireEffect()
 
 final function float GetCompensationTime()
 {
-    return Client.GetProjectileCompensationTime(bEarlyFireEffect) + RTTDeviation;
+    return Client.GetProjectileCompensationTime(bEarlyFireEffect, RTTDeviation);
 }

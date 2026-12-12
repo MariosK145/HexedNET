@@ -124,5 +124,5 @@ function DoFireEffect()
 
 final function float GetCompensationTime()
 {
-    return Client.GetCompensationTime() + RTTDeviation;
+    return Client.GetCompensationTime(RTTDeviation);
 }
