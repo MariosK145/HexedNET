@@ -21,7 +21,9 @@ history lookups update the cached crouch posture before interpolation resumes.
 
 With forced start-fire RPCs, the server stops each boosted shot as soon as it is
 started, mirroring the client, so a late client stop cannot trigger an extra
-server shot with stale aim.
+server shot with stale aim. When the server must postpone a boosted shot until
+its fire timer allows it, the wait is added to that shot's rewind instead of
+replacing the client's RTT deviation.
 
 `bLogReconciliation` also enables per-shot logs: `HexedNET Shot` records each
 tracked pawn's rewound position and ray offset, and `HexedNET Trace` records

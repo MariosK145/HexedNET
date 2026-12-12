@@ -6,6 +6,7 @@ var private HxNTClient Client;
 var private Vector BASStart;
 var private Rotator BASAim;
 var private bool bUseBAS;
+var private float BASReceiveTime;
 var private Actor ClientHit;
 var private bool bDoRecon;
 var private const class<Weapon> WeaponClass;
@@ -71,23 +72,41 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS, optional Actor Hit, optional bool bHasHi
         HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
             BASAim, CurrentAim, Level.TimeSeconds - BAS.Timestamp);
         RTTDeviation = Client.GetRTTDeviation(Level.TimeSeconds - BAS.Timestamp);
+        BASReceiveTime = Level.TimeSeconds;
     }
 }
 
 function SynchronizeFireTime(float MaxDelay)
 {
-    RTTDeviation = FMin(RTTDeviation, MaxDelay);
+    local float CadenceDeviation;
+    local float FireWait;
+
+    CadenceDeviation = FMin(RTTDeviation, MaxDelay);
     if (MaxDelay > 0.0)
     {
         if (bServerDelayStartFire)
         {
             NextFireTime -= MaxDelay + 0.001;
-            RTTDeviation = MaxDelay;
+            CadenceDeviation = MaxDelay;
         }
-        else if (RTTDeviation > 0.0)
+        else if (CadenceDeviation > 0.0)
         {
-            NextFireTime -= RTTDeviation;
+            NextFireTime -= CadenceDeviation;
         }
+    }
+    if (BASReceiveTime > 0.0)
+    {
+        FireWait = Level.TimeSeconds - BASReceiveTime;
+    }
+    // A BAS start the server had to postpone is executed later than the client fired, so
+    // extend the rewind by the wait instead of replacing it with the cadence correction.
+    if (FireWait > 0.0)
+    {
+        RTTDeviation += FireWait;
+    }
+    else
+    {
+        RTTDeviation = CadenceDeviation;
     }
 }
 
@@ -124,6 +143,7 @@ function DoFireEffect()
         Super.DoFireEffect();
     }
     RTTDeviation = 0;
+    BASReceiveTime = 0;
 }
 
 final function float GetCompensationTime()
