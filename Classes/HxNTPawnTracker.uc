@@ -137,8 +137,9 @@ function Rewind(float CompensationTime)
     }
     else
     {
+        bCrouched = Snapshots[Lo].bCrouched;
         // FixMe: This shouldn't need to be set unless it changes
-        if (Snapshots[Lo].bCrouched)
+        if (bCrouched)
         {
             SetCollisionSize(CrouchRadius, CrouchHeight);
         }
