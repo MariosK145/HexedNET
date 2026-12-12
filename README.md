@@ -30,3 +30,12 @@ tracked pawn's rewound position and ray offset, and `HexedNET Trace` records
 what the authoritative trace hit. Lost or reordered packets can delay reliable
 fire RPCs beyond the compensation limit or leave a client's view of a target
 older than the RTT-based rewind; these logs make such cases visible.
+
+## Unstable connection notice
+
+When the server rejects a player's boosted firing origin/aim, or cannot match
+the target that player's client-side collision reported, that player sees
+"Unstable connection detected" at the bottom right of the HUD. The notice is
+sent to the shooter only, at most once per `RejectedHitNoticeInterval` seconds
+(default 3). Disable it with `bNotifyRejectedHits=False` in
+`[HexedNET.MutHexedNET]`.

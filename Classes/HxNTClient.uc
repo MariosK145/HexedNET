@@ -15,6 +15,8 @@ const DELTA_TIME_ALPHA = 0.008;
 
 var bool bLagCompensation;
 var config bool bEnableLagCompensation;
+var float LastRejectedHitNotice;
+var int RejectedHitNotices;
 var private PlayerController PlayerOwner;
 var private MutHexedNET MutatorOwner;
 var private bool bWaitingForPlayer;
@@ -52,7 +54,7 @@ replication
         ClientPing;
 
     reliable if (Role == ROLE_Authority)
-        ClientSetAllowMultiHit;
+        ClientSetAllowMultiHit, ClientRejectedHit;
 
     unreliable if (Role < ROLE_Authority)
         ServerPing;
@@ -225,6 +227,21 @@ simulated function SetProjectileCompensationLimit(coerce float Value)
 function ServerSetLagCompensation(bool bEnable)
 {
     bLagCompensation = bEnable;
+}
+
+function NotifyRejectedHit(float Interval)
+{
+    if (LastRejectedHitNotice > 0.0 && Level.TimeSeconds - LastRejectedHitNotice < Interval)
+        return;
+    LastRejectedHitNotice = Level.TimeSeconds;
+    ClientRejectedHit();
+}
+
+simulated function ClientRejectedHit()
+{
+    ++RejectedHitNotices;
+    if (PlayerOwner != None)
+        PlayerOwner.ReceiveLocalizedMessage(class'HxNTUnstableConnectionMessage');
 }
 
 simulated function ClientSetAllowMultiHit(bool bEnable)

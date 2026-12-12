@@ -69,6 +69,8 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS, optional Actor Hit, optional bool bHasHi
         GetStartAndAim(CurrentStart, CurrentAim);
         BASAim.Roll = CurrentAim.Roll;
         bUseBAS = HexedNET.IsReasonableBAS(BASStart, BASAim, CurrentStart, CurrentAim, Instigator);
+        if (!bUseBAS)
+            HexedNET.NotifyRejectedHit(Instigator);
         HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
             BASAim, CurrentAim, Level.TimeSeconds - BAS.Timestamp);
         RTTDeviation = Client.GetRTTDeviation(Level.TimeSeconds - BAS.Timestamp);

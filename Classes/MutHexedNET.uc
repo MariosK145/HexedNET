@@ -22,6 +22,8 @@ var config int PingSpikeTolerance;
 var config bool bRubberbandingFix;
 var config bool bLinkMeshes;
 var config bool bLogReconciliation;
+var config bool bNotifyRejectedHits;
+var config float RejectedHitNoticeInterval;
 var array<string> DisabledWeapons;
 var config string DisabledWeaponsList;
 
@@ -48,6 +50,7 @@ static function FillPlayInfo(PlayInfo PI)
     PI.AddSetting("HexedNET", "bRubberbandingFix", "Rubberbanding fix", 0, 10, "Check");
     PI.AddSetting("HexedNET", "bLinkMeshes", "Link meshes", 0, 11, "Check");
     PI.AddSetting("HexedNET", "DisabledWeaponsList", "Disabled weapons", 0, 12, "Text", "512");
+    PI.AddSetting("HexedNET", "bNotifyRejectedHits", "Notify rejected hits", 0, 13, "Check");
 }
 
 static event string GetDescriptionText(string PropName)
@@ -66,6 +69,7 @@ static event string GetDescriptionText(string PropName)
         case "bRubberbandingFix": return "Use the rubberbanding fix with the stock player controller.";
         case "bLinkMeshes": return "Link collision meshes.";
         case "DisabledWeaponsList": return "Comma-separated stock weapon class names; restart the server to apply.";
+        case "bNotifyRejectedHits": return "Show an unstable connection notice when a player's shot cannot be lag-compensated.";
     }
     return Super.GetDescriptionText(PropName);
 }
@@ -482,6 +486,8 @@ function Actor ReconTrace(Weapon Weapon,
         HitNormal = SavedHitNormal;
         Rewind(CompensationTime);
     }
+    if (Expected != None && IsTracked(Expected) && Hit != Expected)
+        NotifyRejectedHit(Weapon.Instigator);
     if (bLogReconciliation && Expected != None && IsTracked(Expected) && Hit != Expected)
         Log("HexedNET ReconMismatch: shooter=" $ Weapon.Instigator
             $ " shooterID=" $ GetDiagnosticPlayerID(Weapon.Instigator)
@@ -859,6 +865,16 @@ final function bool IsReasonableBAS(Vector BASStart,
     return false;
 }
 
+function NotifyRejectedHit(Pawn Shooter)
+{
+    local HxNTClient Client;
+
+    if (bNotifyRejectedHits && Shooter != None)
+        Client = GetClientReplicationInfo(PlayerController(Shooter.Controller));
+    if (Client != None)
+        Client.NotifyRejectedHit(RejectedHitNoticeInterval * Level.TimeDilation);
+}
+
 function LogBAS(Pawn Shooter, bool bAccepted, Vector StartError, Rotator Aim,
                 Rotator CurrentAim, float TimestampAge)
 {
@@ -1063,4 +1079,6 @@ defaultproperties
     PingSpikeTolerance=48
     bRubberbandingFix=false
     bLinkMeshes=true
+    bNotifyRejectedHits=true
+    RejectedHitNoticeInterval=3.0
 }
