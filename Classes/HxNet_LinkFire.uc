@@ -15,7 +15,7 @@ function bool WantsLagCompensation()
         && Client.WantsLagCompensation();
 }
 
-simulated function ModeTick(float DT)
+function ModeTick(float DT)
 {
     local Vector PawnHitLocation;
     local Vector StartTrace;
