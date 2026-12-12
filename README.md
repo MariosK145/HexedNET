@@ -19,6 +19,10 @@ projectile-specific limit. Out-of-order ping replies cannot replace a newer
 reference, invalid timing statistics are rejected with warnings, and exact
 history lookups update the cached crouch posture before interpolation resumes.
 
+With forced start-fire RPCs, the server stops each boosted shot as soon as it is
+started, mirroring the client, so a late client stop cannot trigger an extra
+server shot with stale aim.
+
 `bLogReconciliation` also enables per-shot logs: `HexedNET Shot` records each
 tracked pawn's rewound position and ray offset, and `HexedNET Trace` records
 what the authoritative trace hit. Lost or reordered packets can delay reliable

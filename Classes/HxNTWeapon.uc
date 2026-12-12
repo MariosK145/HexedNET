@@ -86,6 +86,16 @@ static final function CheckStopFire(Weapon W, out int StopTime, out int AltStopF
     }
 }
 
+// Clients using forced start-fire RPCs stop each BAS shot after a few ticks; stop it on the
+// server right away so a late client stop cannot let the server refire with stale aim.
+static final function ServerStopForcedFire(Weapon W, out HxNTClient Client, byte Mode)
+{
+    if (ValidateClient(W.Level, W.Instigator, Client) && Client.GetStopFireTickCount() > 0)
+    {
+        W.ServerStopFire(Mode);
+    }
+}
+
 static function InstantFireTrace(MutHexedNET HexedNET,
                                  InstantFire WF,
                                  Vector Start,

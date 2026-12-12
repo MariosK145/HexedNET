@@ -66,12 +66,14 @@ function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
     HxNet_SniperFire(FireMode[Mode]).ApplyBAS(BAS);
     ServerStartFire(Mode);
+    class'HxNTWeapon'.static.ServerStopForcedFire(Self, Client, Mode);
 }
 
 function ServerStartFireBASRecon(byte Mode, HxNTWeapon.HxBAS BAS, Actor ClientHit)
 {
     HxNet_SniperFire(FireMode[Mode]).ApplyBAS(BAS, ClientHit, true);
     ServerStartFire(Mode);
+    class'HxNTWeapon'.static.ServerStopForcedFire(Self, Client, Mode);
 }
 
 simulated function bool StartFire(int Mode)

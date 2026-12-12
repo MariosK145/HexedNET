@@ -110,6 +110,7 @@ function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
     HxNet_RocketFire(FireMode[Mode]).ApplyBAS(BAS);
     ServerStartFire(Mode);
+    class'HxNTWeapon'.static.ServerStopForcedFire(Self, Client, Mode);
 }
 
 function ServerStartFireSynced(byte Mode, float Timestamp)
