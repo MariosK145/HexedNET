@@ -7,8 +7,7 @@ struct HxBAS
     var float X;
     var float Y;
     var float Z;
-    var int Yaw;
-    var int Pitch;
+    var int Aim;
 };
 
 static function LoadDefaultConfig(Weapon W, class<Weapon> BaseClass, bool bClearConfig)
@@ -60,40 +59,6 @@ static function bool ValidateClient(LevelInfo Level,
         }
     }
     return Client != None;
-}
-
-static final function CheckStopFire(Weapon W, out int StopTime, out int AltStopFireTime)
-{
-    if (W.Level.Role == ROLE_Authority)
-    {
-        return;
-    }
-    if (StopTime > 0)
-    {
-        --StopTime;
-        if (StopTime == 0 && W.Instigator.Controller.bFire > 0 && W.FireMode[0].bIsFiring)
-        {
-            W.ClientStopFire(0);
-        }
-    }
-    if (AltStopFireTime > 0)
-    {
-        --AltStopFireTime;
-        if (AltStopFireTime == 0 && W.Instigator.Controller.bAltFire > 0 && W.FireMode[1].bIsFiring)
-        {
-            W.ClientStopFire(1);
-        }
-    }
-}
-
-// Clients using forced start-fire RPCs stop each BAS shot after a few ticks; stop it on the
-// server right away so a late client stop cannot let the server refire with stale aim.
-static final function ServerStopForcedFire(Weapon W, out HxNTClient Client, byte Mode)
-{
-    if (ValidateClient(W.Level, W.Instigator, Client) && Client.GetStopFireTickCount() > 0)
-    {
-        W.ServerStopFire(Mode);
-    }
 }
 
 static function InstantFireTrace(MutHexedNET HexedNET,

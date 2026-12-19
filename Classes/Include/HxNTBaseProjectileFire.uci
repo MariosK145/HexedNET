@@ -8,6 +8,7 @@ var private float ProjectileDelayTimer;
 var private bool bUseBAS;
 var private float BASReceiveTime;
 var private bool bIsDelayed;
+var private bool bClientDelayStopFire;
 var private const class<Weapon> WeaponClass;
 var private HxNTWeaponInfo WeaponInfo;
 
@@ -40,27 +41,26 @@ function ApplyTimestamp(float Timestamp)
     }
 }
 
-function PrepareBAS(out HxNTWeapon.HxBAS BAS, optional out int StopTime, optional bool bSkipSync)
+function PrepareBAS(out HxNTWeapon.HxBAS BAS)
 {
     BASStart = Instigator.Location + Instigator.EyePosition();
     BASAim = AdjustAim(BASStart, AimError);
     BAS.X = BASStart.X;
     BAS.Y = BASStart.Y;
     BAS.Z = BASStart.Z;
-    BAS.Yaw = BASAim.Yaw;
-    BAS.Pitch = BASAim.Pitch;
+    BAS.Aim = (BASAim.Yaw << 16) | (BASAim.Pitch & 65535);
     BAS.Timestamp = Client.GetReferenceTimestamp();
-    if (!bSkipSync)
+    if (!bFireOnRelease)
     {
         WeaponInfo = Client.SynchronizeRandomness(WeaponClass, BAS.Timestamp);
+        bClientDelayStopFire = Client.WantsStopFire(FireRate);
     }
     bUseBAS = true;
     bEarlyFireEffect = true;
     DoPredictedFireEffect();
-    StopTime = Client.GetStopFireTickCount();
 }
 
-function ApplyBAS(HxNTWeapon.HxBAS BAS, optional bool bSkipSync)
+function ApplyBAS(HxNTWeapon.HxBAS BAS)
 {
     local Rotator CurrentAim;
     local Vector CurrentStart;
@@ -70,16 +70,20 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS, optional bool bSkipSync)
         BASStart.X = BAS.X;
         BASStart.Y = BAS.Y;
         BASStart.Z = BAS.Z;
-        BASAim.Yaw = BAS.Yaw;
-        BASAim.Pitch = BAS.Pitch;
-        if (!bSkipSync)
+        BASAim.Yaw = BAS.Aim >>> 16;
+        BASAim.Pitch = BAS.Aim & 65535;
+        if (!bFireOnRelease)
         {
             WeaponInfo = Client.SynchronizeRandomness(WeaponClass, BAS.Timestamp);
+            if (HexedNET.WantsStopFire(FireRate))
+            {
+                bServerDelayStopFire = true;
+            }
         }
         CurrentStart = Instigator.Location + Instigator.EyePosition();
         CurrentAim = AdjustAim(CurrentStart, AimError);
         BASAim.Roll = CurrentAim.Roll;
-        bUseBAS = HexedNET.IsReasonableBAS(BASStart, BASAim, CurrentStart, CurrentAim, Instigator);
+        bUseBAS = HexedNET.IsReasonableBAS(Instigator, BASStart, BASAim, CurrentStart, CurrentAim);
         if (!bUseBAS)
             HexedNET.NotifyRejectedHit(Instigator);
         HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
@@ -157,6 +161,16 @@ function DoPredictedFireEffect()
     else
     {
         DoFireEffect();
+    }
+}
+
+event ModeDoFire()
+{
+    Super.ModeDoFire();
+    if (bClientDelayStopFire)
+    {
+        bIsFiring = false;
+        bClientDelayStopFire = false;
     }
 }
 

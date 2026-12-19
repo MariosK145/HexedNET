@@ -4,6 +4,19 @@ HexedNET started as a fork of [WSUTComp](https://github.com/zenakuten/WSUTComp) 
 Now it became its own implementation of lag compensation, with most of the code base entirely rewritten, although the underlying compensation techniques are the same.
 Releases are bundled together with HexedUT (see [HexedUT2k4](https://github.com/hexengraf/HexedUT2k4)), with detailed configuration instructions [here](https://github.com/hexengraf/HexedUT2k4/blob/master/CONFIGURATION.md).
 
+## Standalone configuration migration
+
+Rename `LocationErrorTolerance` to `BASLocationTolerance`,
+`AngleErrorTolerance` to `BASAngleTolerance`, and `PingSpikeTolerance` to
+`CSCTemporalTolerance` in `[HexedNET.MutHexedNET]`. These old names are no
+longer read. New settings include `BASTemporalTolerance`, `CSCSpatialTolerance`
+and `ForceStartFireThreshold`. Default projectile compensation and collision
+check rate are now 125 ms and 90 Hz. Existing explicitly configured values
+remain in effect. Restart after changing settings.
+
+The BAS RPC wire format changed; rebuild the server package, dependent
+packages and client package together. Do not mix builds.
+
 ## Reconciliation diagnostics
 
 Set `bLogReconciliation=True` in `[HexedNET.MutHexedNET]` in the server's
@@ -19,9 +32,8 @@ projectile-specific limit. Out-of-order ping replies cannot replace a newer
 reference, invalid timing statistics are rejected with warnings, and exact
 history lookups update the cached crouch posture before interpolation resumes.
 
-With forced start-fire RPCs, the server stops each boosted shot as soon as it is
-started, mirroring the client, so a late client stop cannot trigger an extra
-server shot with stale aim. When the server must postpone a boosted shot until
+Upstream's forced start-fire implementation delays stopping each eligible fire
+mode until its shot executes. When the server postpones a boosted shot until
 its fire timer allows it, the wait is added to that shot's rewind instead of
 replacing the client's RTT deviation.
 

@@ -9,6 +9,7 @@ var private bool bUseBAS;
 var private float BASReceiveTime;
 var private Actor ClientHit;
 var private bool bDoRecon;
+var private bool bClientDelayStopFire;
 var private const class<Weapon> WeaponClass;
 var private HxNTWeaponInfo WeaponInfo;
 
@@ -24,30 +25,30 @@ function bool WantsLagCompensation()
         && Client.WantsLagCompensation();
 }
 
-function bool PrepareBAS(out HxNTWeapon.HxBAS BAS, out int StopTime, optional out Actor Hit)
+function bool PrepareBAS(out HxNTWeapon.HxBAS BAS, optional out Actor Hit)
 {
     local Vector HitLocation;
     local Vector HitNormal;
     local bool bUseCSC;
 
-    GetStartAndAim(BASStart, BASAim);
+    BASStart = Instigator.Location + Instigator.EyePosition();
+    BASAim = AdjustAim(BASStart, AimError);
     BAS.X = BASStart.X;
     BAS.Y = BASStart.Y;
     BAS.Z = BASStart.Z;
-    BAS.Yaw = BASAim.Yaw;
-    BAS.Pitch = BASAim.Pitch;
+    BAS.Aim = (BASAim.Yaw << 16) | (BASAim.Pitch & 65535);
     BAS.Timestamp = Client.GetReferenceTimestamp();
     WeaponInfo = Client.SynchronizeRandomness(WeaponClass, BAS.Timestamp);
+    bUseBAS = true;
+    bEarlyFireEffect = true;
+    DoFireEffect();
     if (Client.WantsClientSideCollision())
     {
         Hit = Weapon.Trace(
             HitLocation, HitNormal, BASStart + Vector(BASAim) * TraceRange, BASStart, true);
         bUseCSC = true;
     }
-    bUseBAS = true;
-    bEarlyFireEffect = true;
-    DoFireEffect();
-    StopTime = Client.GetStopFireTickCount();
+    bClientDelayStopFire = !bFireOnRelease && Client.WantsStopFire(FireRate);
     return bUseCSC;
 }
 
@@ -61,20 +62,25 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS, optional Actor Hit, optional bool bHasHi
         BASStart.X = BAS.X;
         BASStart.Y = BAS.Y;
         BASStart.Z = BAS.Z;
-        BASAim.Yaw = BAS.Yaw;
-        BASAim.Pitch = BAS.Pitch;
+        BASAim.Yaw = BAS.Aim >>> 16;
+        BASAim.Pitch = BAS.Aim & 65535;
         WeaponInfo = Client.SynchronizeRandomness(WeaponClass, BAS.Timestamp);
         ClientHit = Hit;
         bDoRecon = bHasHit;
-        GetStartAndAim(CurrentStart, CurrentAim);
+        CurrentStart = Instigator.Location + Instigator.EyePosition();
+        CurrentAim = AdjustAim(CurrentStart, AimError);
         BASAim.Roll = CurrentAim.Roll;
-        bUseBAS = HexedNET.IsReasonableBAS(BASStart, BASAim, CurrentStart, CurrentAim, Instigator);
+        bUseBAS = HexedNET.IsReasonableBAS(Instigator, BASStart, BASAim, CurrentStart, CurrentAim);
         if (!bUseBAS)
             HexedNET.NotifyRejectedHit(Instigator);
         HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
             BASAim, CurrentAim, Level.TimeSeconds - BAS.Timestamp);
         RTTDeviation = Client.GetRTTDeviation(Level.TimeSeconds - BAS.Timestamp);
         BASReceiveTime = Level.TimeSeconds;
+        if (!bFireOnRelease && HexedNET.WantsStopFire(FireRate))
+        {
+            bServerDelayStopFire = true;
+        }
     }
 }
 
@@ -128,9 +134,10 @@ function DoFireEffect()
     {
         if (!bUseBAS)
         {
-            GetStartAndAim(BASStart, BASAim);
+            BASStart = Instigator.Location + Instigator.EyePosition();
+            BASAim = AdjustAim(BASStart, AimError);
         }
-        BASAim = ApplySpread(Vector(BASAim));
+        ApplyWeaponOffsetAndSpread();
         if (Level.NetMode != NM_Client || bClientFireEffect)
         {
             Instigator.MakeNoise(1.0);
@@ -146,6 +153,16 @@ function DoFireEffect()
     }
     RTTDeviation = 0;
     BASReceiveTime = 0;
+}
+
+event ModeDoFire()
+{
+    Super.ModeDoFire();
+    if (bClientDelayStopFire)
+    {
+        bIsFiring = false;
+        bClientDelayStopFire = false;
+    }
 }
 
 final function float GetCompensationTime()
