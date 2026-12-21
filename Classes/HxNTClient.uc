@@ -26,6 +26,7 @@ var private int ConfigProjectileLimit;
 
 var private HxWeaponGroup Groups[WEAPON_GROUP_COUNT];
 var private bool bForceStartFireRPCs;
+var private float ForceStartFireThreshold;
 var private bool bClientSideCollisions;
 var private bool bClientUpdated;
 var private bool bReceivedPing;
@@ -48,7 +49,7 @@ replication
 {
     reliable if (Role == ROLE_Authority && bNetInitial)
         Seed, PlayerOwner, ConfigPingFrequency, ConfigLagLimit, ConfigProjectileLimit,
-        bForceStartFireRPCs, bClientSideCollisions;
+        bForceStartFireRPCs, ForceStartFireThreshold, bClientSideCollisions;
 
     unreliable if (Role == ROLE_Authority)
         ClientPing;
@@ -87,6 +88,7 @@ function SetupServer(MutHexedNET Mutator, PlayerController PC)
     ConfigLagLimit = Mutator.LagCompensationLimit;
     ConfigProjectileLimit = Mutator.ProjectileCompensationLimit;
     bForceStartFireRPCs = Mutator.bForceStartFireRPCs;
+    ForceStartFireThreshold = Mutator.ForceStartFireThreshold;
     bClientSideCollisions = Mutator.bClientSideCollisions;
     SetLagCompensationLimit(ConfigLagLimit);
     SetProjectileCompensationLimit(ConfigProjectileLimit);
@@ -249,15 +251,6 @@ simulated function ClientSetAllowMultiHit(bool bEnable)
     class'HxNet_ZoomSuperShockBeamFire'.default.bServerAllowMultiHit = bEnable;
 }
 
-simulated final function int GetStopFireTickCount()
-{
-    if (bForceStartFireRPCs)
-    {
-        return 2;
-    }
-    return 0;
-}
-
 simulated final function float GetAveragePing()
 {
     return (FMax(0.0, AvgRTT) / Level.TimeDilation);
@@ -306,6 +299,11 @@ simulated final function float GetProjectileDelay()
 simulated final function bool WantsLagCompensation()
 {
     return bLagCompensation;
+}
+
+simulated final function bool WantsStopFire(float FireInterval)
+{
+    return bForceStartFireRPCs && FireInterval >= ForceStartFireThreshold;
 }
 
 simulated final function bool WantsClientSideCollision()

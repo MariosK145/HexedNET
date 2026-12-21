@@ -14,11 +14,14 @@ var config float PingFrequency;
 var config int LagCompensationLimit;
 var config int ProjectileCompensationLimit;
 var config int MaxCollisionCheckRate;
-var config int LocationErrorTolerance;
-var config float AngleErrorTolerance;
 var config bool bForceStartFireRPCs;
+var config float ForceStartFireThreshold;
+var config int BASLocationTolerance;
+var config float BASAngleTolerance;
+var config int BASTemporalTolerance;
 var config bool bClientSideCollisions;
-var config int PingSpikeTolerance;
+var config float CSCSpatialTolerance;
+var config int CSCTemporalTolerance;
 var config bool bRubberbandingFix;
 var config bool bLinkMeshes;
 var config bool bLogReconciliation;
@@ -42,15 +45,18 @@ static function FillPlayInfo(PlayInfo PI)
     PI.AddSetting("HexedNET", "LagCompensationLimit", "Lag compensation limit", 0, 2, "Text", "3;50:500");
     PI.AddSetting("HexedNET", "ProjectileCompensationLimit", "Projectile compensation limit", 0, 3, "Text", "3;50:500");
     PI.AddSetting("HexedNET", "MaxCollisionCheckRate", "Maximum collision check rate", 0, 4, "Text", "3;25:200");
-    PI.AddSetting("HexedNET", "LocationErrorTolerance", "Location error tolerance", 0, 5, "Text", "3;10:100");
-    PI.AddSetting("HexedNET", "AngleErrorTolerance", "Angle error tolerance", 0, 6, "Text", "8;-1.0:1.0");
-    PI.AddSetting("HexedNET", "bForceStartFireRPCs", "Force start fire RPCs", 0, 7, "Check");
-    PI.AddSetting("HexedNET", "bClientSideCollisions", "Client-side collisions", 0, 8, "Check");
-    PI.AddSetting("HexedNET", "PingSpikeTolerance", "Ping spike tolerance", 0, 9, "Text", "3;5:500");
-    PI.AddSetting("HexedNET", "bRubberbandingFix", "Rubberbanding fix", 0, 10, "Check");
-    PI.AddSetting("HexedNET", "bLinkMeshes", "Link meshes", 0, 11, "Check");
-    PI.AddSetting("HexedNET", "DisabledWeaponsList", "Disabled weapons", 0, 12, "Text", "512");
-    PI.AddSetting("HexedNET", "bNotifyRejectedHits", "Notify rejected hits", 0, 13, "Check");
+    PI.AddSetting("HexedNET", "bForceStartFireRPCs", "Force start fire RPCs", 0, 5, "Check");
+    PI.AddSetting("HexedNET", "ForceStartFireThreshold", "Force start fire threshold", 0, 6, "Text", "8;0.0:1.0");
+    PI.AddSetting("HexedNET", "BASLocationTolerance", "BAS location tolerance", 0, 7, "Text", "3;0:50");
+    PI.AddSetting("HexedNET", "BASAngleTolerance", "BAS angle tolerance", 0, 8, "Text", "8;-1.0:1.0");
+    PI.AddSetting("HexedNET", "BASTemporalTolerance", "BAS temporal tolerance", 0, 9, "Text", "3;0:250");
+    PI.AddSetting("HexedNET", "bClientSideCollisions", "Client-side collisions", 0, 10, "Check");
+    PI.AddSetting("HexedNET", "CSCSpatialTolerance", "CSC spatial tolerance", 0, 11, "Text", "8;0.0:50.0");
+    PI.AddSetting("HexedNET", "CSCTemporalTolerance", "CSC temporal tolerance", 0, 12, "Text", "3;0:500");
+    PI.AddSetting("HexedNET", "bRubberbandingFix", "Rubberbanding fix", 0, 13, "Check");
+    PI.AddSetting("HexedNET", "bLinkMeshes", "Link meshes", 0, 14, "Check");
+    PI.AddSetting("HexedNET", "DisabledWeaponsList", "Disabled weapons", 0, 15, "Text", "512");
+    PI.AddSetting("HexedNET", "bNotifyRejectedHits", "Notify rejected hits", 0, 16, "Check");
 }
 
 static event string GetDescriptionText(string PropName)
@@ -61,11 +67,14 @@ static event string GetDescriptionText(string PropName)
         case "LagCompensationLimit": return "Maximum hitscan compensation in milliseconds.";
         case "ProjectileCompensationLimit": return "Maximum projectile compensation in milliseconds.";
         case "MaxCollisionCheckRate": return "Maximum collision checks per second.";
-        case "LocationErrorTolerance": return "Maximum firing location error in Unreal units.";
-        case "AngleErrorTolerance": return "Minimum firing direction dot product.";
         case "bForceStartFireRPCs": return "Force remote start-fire calls.";
+        case "ForceStartFireThreshold": return "Minimum fire interval for forced start-fire RPCs, in seconds.";
+        case "BASLocationTolerance": return "Maximum firing location error in Unreal units.";
+        case "BASAngleTolerance": return "Minimum firing direction dot product.";
+        case "BASTemporalTolerance": return "BAS validation time window in milliseconds.";
         case "bClientSideCollisions": return "Enable client-side collision prediction.";
-        case "PingSpikeTolerance": return "Ping spike tolerance in milliseconds.";
+        case "CSCSpatialTolerance": return "Client-side collision spatial tolerance in Unreal units.";
+        case "CSCTemporalTolerance": return "Client-side collision time window in milliseconds.";
         case "bRubberbandingFix": return "Use the rubberbanding fix with the stock player controller.";
         case "bLinkMeshes": return "Link collision meshes.";
         case "DisabledWeaponsList": return "Comma-separated stock weapon class names; restart the server to apply.";
@@ -190,7 +199,7 @@ function DriverEnteredVehicle(Vehicle V, Pawn P)
     local HxNTPawnTracker Tracker;
 
     Tracker = FindPawnTracker(P);
-    if (Tracker != None)
+    if (Tracker != None && V != None)
     {
         Tracker.SetTracked(V);
     }
@@ -202,7 +211,7 @@ function DriverLeftVehicle(Vehicle V, Pawn P)
     local HxNTPawnTracker Tracker;
 
     Tracker = FindPawnTracker(V);
-    if (Tracker != None)
+    if (Tracker != None && P != None)
     {
         Tracker.SetTracked(P);
     }
@@ -392,7 +401,7 @@ function Actor RewoundTrace(Weapon Weapon,
                             Vector Start,
                             optional Vector Extent,
                             optional bool bHitInstigator,
-                            optional Vector PastLocation)
+                            optional out Vector PastLocation)
 {
     local Actor Hit;
     local Actor Tracked;
@@ -424,6 +433,50 @@ function Actor RewoundTrace(Weapon Weapon,
     return Hit;
 }
 
+function Actor RewoundTraceMatch(Weapon Weapon,
+                                 out Vector HitLocation,
+                                 out Vector HitNormal,
+                                 Vector End,
+                                 Vector Start,
+                                 Actor Expected,
+                                 optional out Vector PastLocation)
+{
+    local Actor Hit;
+    local Actor Tracked;
+
+    foreach TraceActors(class'Actor', Hit, HitLocation, HitNormal, End, Start)
+    {
+        if (Hit.IsA('HxNTPawnTracker'))
+        {
+            PastLocation = HitLocation;
+            Tracked = HxNTPawnTracker(Hit).GetTracked(HitLocation);
+            if (Tracked != None && Tracked != Weapon.Instigator
+                && (Expected == Tracked || !CanBypassHit(Hit, End, Start, CSCSpatialTolerance)))
+            {
+                Hit = Tracked;
+                break;
+            }
+        }
+        else if (Hit.IsA('HxNTProjectileTracker'))
+        {
+            PastLocation = HitLocation;
+            Tracked = HxNTProjectileTracker(Hit).GetTracked(HitLocation);
+            if (Tracked != None
+                && (Expected == Tracked || !CanBypassHit(Hit, End, Start, CSCSpatialTolerance)))
+            {
+                Hit = Tracked;
+                break;
+            }
+        }
+        else if ((Hit.bBlockActors || Hit.bProjTarget || Hit.bWorldGeometry) && !IsTracked(Hit))
+        {
+            PastLocation = HitLocation;
+            break;
+        }
+    }
+    return Hit;
+}
+
 function Actor ReconTrace(Weapon Weapon,
                           out Vector HitLocation,
                           out Vector HitNormal,
@@ -431,10 +484,11 @@ function Actor ReconTrace(Weapon Weapon,
                           Vector Start,
                           float CompensationTime,
                           Actor Expected,
-                          optional Vector PastLocation)
+                          optional out Vector PastLocation)
 {
     local Actor Hit;
     local Actor Other;
+    local Vector SavedPastLocation;
     local Vector SavedHitLocation;
     local Vector SavedHitNormal;
     local float OlderTime;
@@ -446,15 +500,17 @@ function Actor ReconTrace(Weapon Weapon,
     local int i;
 
     Rewind(CompensationTime);
-    Hit = RewoundTrace(Weapon, HitLocation, HitNormal, End, Start,,, PastLocation);
+    Hit = RewoundTraceMatch(Weapon, HitLocation, HitNormal, End, Start, Expected, PastLocation);
     if (Hit != Expected
         && ((Expected != None && IsTracked(Expected)) || (Hit != None && IsTracked(Hit))))
     {
+        SavedPastLocation = PastLocation;
         SavedHitLocation = HitLocation;
         SavedHitNormal = HitNormal;
-        OlderLimit = GetPingSpikeTolerance();
+        OlderLimit = CSCTemporalTolerance * Level.TimeDilation * 0.001;
         TimeStep = FMin(AvgDT, OlderLimit * 0.5);
-        StepCount = int(OlderLimit / TimeStep) + 2;
+        if (TimeStep > 0.0)
+            StepCount = int(OlderLimit / TimeStep) + 2;
         NewerLimit = FMax(CompensationTime - OlderLimit, 0.0);
         OlderLimit = FMin(CompensationTime + OlderLimit, GetCompensationLimit());
         OlderTime = CompensationTime;
@@ -465,7 +521,8 @@ function Actor ReconTrace(Weapon Weapon,
             {
                 NewerTime = FMax(CompensationTime - i * TimeStep, NewerLimit);
                 Rewind(NewerTime);
-                Other = RewoundTrace(Weapon, HitLocation, HitNormal, End, Start,,, PastLocation);
+                Other = RewoundTraceMatch(
+                    Weapon, HitLocation, HitNormal, End, Start, Expected, PastLocation);
                 if (Other == Expected)
                 {
                     return Other;
@@ -475,13 +532,15 @@ function Actor ReconTrace(Weapon Weapon,
             {
                 OlderTime = FMin(CompensationTime + i * TimeStep, OlderLimit);
                 Rewind(OlderTime);
-                Other = RewoundTrace(Weapon, HitLocation, HitNormal, End, Start,,, PastLocation);
+                Other = RewoundTraceMatch(
+                    Weapon, HitLocation, HitNormal, End, Start, Expected, PastLocation);
                 if (Other == Expected)
                 {
                     return Other;
                 }
             }
         }
+        PastLocation = SavedPastLocation;
         HitLocation = SavedHitLocation;
         HitNormal = SavedHitNormal;
         Rewind(CompensationTime);
@@ -496,7 +555,7 @@ function Actor ReconTrace(Weapon Weapon,
             $ " targetPingMs=" $ GetDiagnosticPing(Pawn(Expected))
             $ " expected=" $ Expected $ " actual=" $ Hit
             $ " rewindMs=" $ (CompensationTime * 1000)
-            $ " toleranceMs=" $ (GetPingSpikeTolerance() * 1000)
+            $ " toleranceMs=" $ (CSCTemporalTolerance * Level.TimeDilation)
             $ " targetNow=" $ Expected.Location $ " levelTime=" $ Level.TimeSeconds);
     return Hit;
 }
@@ -833,34 +892,53 @@ final function float GetAverageDeltaTime()
 
 final function float GetCompensationLimit()
 {
-    return (LagCompensationLimit * Level.TimeDilation) * 0.001;
+    return LagCompensationLimit * Level.TimeDilation * 0.001;
 }
 
-final function float GetPingSpikeTolerance()
+final function bool WantsStopFire(float FireInterval)
 {
-    return (PingSpikeTolerance * Level.TimeDilation) * 0.001;
+    return bForceStartFireRPCs && FireInterval >= ForceStartFireThreshold;
 }
 
-final function bool IsReasonableBAS(Vector BASStart,
+final function bool IsReasonableBAS(Pawn Instigator,
+                                    Vector BASStart,
                                     Rotator BASAim,
                                     Vector CurrentStart,
-                                    Rotator CurrentAim,
-                                    optional Pawn FiringPawn)
+                                    Rotator CurrentAim)
 {
-    local Vector Diff;
     local HxNTPawnTracker Tracker;
+    local Vector Diff;
+    local Vector BASDir;
+    local float SpaceToleranceSq;
+    local float TimeTolerance;
+    local bool bAimOk;
 
-    if ((Vector(BASAim) dot Vector(CurrentAim)) < AngleErrorTolerance)
-        return false;
     Diff = BASStart - CurrentStart;
-    if ((Diff dot Diff) <= float(LocationErrorTolerance * LocationErrorTolerance))
-        return true;
-    if (FiringPawn != None)
+    SpaceToleranceSq = BASLocationTolerance * BASLocationTolerance;
+    BASDir = Vector(BASAim);
+    bAimOk = BASDir dot Vector(CurrentAim) >= BASAngleTolerance;
+    if  (bAimOk && Diff dot Diff <= SpaceToleranceSq)
     {
-        // Movement and fire RPCs need not arrive at the same point in the pawn's history.
-        Tracker = FindPawnTracker(FiringPawn);
+        return true;
+    }
+    if (Instigator != None)
+    {
+        TimeTolerance =
+            FMin(BASTemporalTolerance, LagCompensationLimit * 0.5) * Level.TimeDilation * 0.001;
+        if (bAimOk && IsReasonableFutureLocation(Instigator, Diff, SpaceToleranceSq, TimeTolerance))
+        {
+            return true;
+        }
+        Tracker = FindPawnTracker(Instigator);
         if (Tracker != None)
-            return Tracker.IsNearHistory(FiringPawn.Location + Diff, LocationErrorTolerance);
+        {
+            return Tracker.IsReasonableBAS(
+                Diff + Instigator.Location,
+                BASDir,
+                SpaceToleranceSq,
+                BASAngleTolerance,
+                TimeTolerance);
+        }
     }
     return false;
 }
@@ -952,6 +1030,30 @@ function string GetDiagnosticPing(Pawn P)
     return "unavailable";
 }
 
+static final function bool IsReasonableFutureLocation(Pawn Instigator,
+                                                      Vector Diff,
+                                                      float SpaceToleranceSq,
+                                                      float TimeTolerance)
+{
+    local Vector Delta;
+    local Vector Accel;
+    local float DeltaSizeSq;
+
+    Accel = Instigator.Acceleration;
+    if (Instigator.Physics == PHYS_Falling && Instigator.PhysicsVolume != None)
+    {
+        Accel += Instigator.PhysicsVolume.Gravity;
+    }
+    Delta = (Instigator.Velocity * TimeTolerance) + (0.5 * Accel * TimeTolerance * TimeTolerance);
+    DeltaSizeSq = Delta dot Delta;
+    if (DeltaSizeSq > 0)
+    {
+        Diff -= Delta * FClamp((Diff dot Delta) / DeltaSizeSq, 0.0, 1.0);
+        return Diff dot Diff <= SpaceToleranceSq;
+    }
+    return false;
+}
+
 static final function bool IsTracked(Actor A)
 {
     return A.IsA('xPawn') || (A.IsA('Vehicle') && Vehicle(A).Driver != None)
@@ -1035,6 +1137,72 @@ static final function bool SwitchToZeroCollision(Weapon W, Actor Hit, Vector Sta
     return OtherHit == None;
 }
 
+static final function bool CanBypassHit(Actor Hit, Vector End, Vector Start, float Tolerance)
+{
+    local Vector ActorDir;
+    local Vector Dir;
+    local float ShrunkRadius;
+    local float ShrunkHeight;
+    local float ClosestAlpha;
+    local float MinAlpha;
+    local float MaxAlpha;
+    local float BottomAlpha;
+    local float TopAlpha;
+    local float InvZ;
+    local float SizeSq;
+
+    if (!Hit.bUseCylinderCollision)
+    {
+        return false;
+    }
+    ShrunkRadius = Hit.CollisionRadius - Tolerance;
+    ShrunkHeight = Hit.CollisionHeight - Tolerance;
+    if (ShrunkRadius <= 0.0 || ShrunkHeight <= 0.0)
+    {
+        return true;
+    }
+    ActorDir = Hit.Location - Start;
+    Dir = End - Start;
+    MinAlpha = 0.0;
+    MaxAlpha = 1.0;
+    if (Dir.Z ~= 0.0)
+    {
+        if (Abs(ActorDir.Z) >= ShrunkHeight)
+        {
+            return true;
+        }
+    }
+    else
+    {
+        InvZ = 1.0 / Dir.Z;
+        BottomAlpha = (ActorDir.Z - ShrunkHeight) * InvZ;
+        TopAlpha = (ActorDir.Z + ShrunkHeight) * InvZ;
+        if (BottomAlpha > TopAlpha)
+        {
+            MinAlpha = FMax(MinAlpha, TopAlpha);
+            MaxAlpha = FMin(MaxAlpha, BottomAlpha);
+        }
+        else
+        {
+            MinAlpha = FMax(MinAlpha, BottomAlpha);
+            MaxAlpha = FMin(MaxAlpha, TopAlpha);
+        }
+        if (MinAlpha >= MaxAlpha)
+        {
+            return true;
+        }
+    }
+    SizeSq = Dir.X * Dir.X + Dir.Y * Dir.Y;
+    if (!(SizeSq ~= 0.0))
+    {
+        ClosestAlpha = FClamp(
+            (ActorDir.X * Dir.X + ActorDir.Y * Dir.Y) / SizeSq, MinAlpha, MaxAlpha);
+        ActorDir.X -= Dir.X * ClosestAlpha;
+        ActorDir.Y -= Dir.Y * ClosestAlpha;
+    }
+    return ActorDir.X * ActorDir.X + ActorDir.Y * ActorDir.Y >= ShrunkRadius * ShrunkRadius;
+}
+
 static final function Vector GetClearance(Vector HitNormal,
                                           Vector Direction,
                                           float Clearance,
@@ -1070,13 +1238,16 @@ defaultproperties
     ClassOverrides(10)=(TargetClass=class'ZoomSuperShockRifle',NETClass=class'HxNet_ZoomSuperShockRifle')
     PingFrequency=2.0
     LagCompensationLimit=300
-    ProjectileCompensationLimit=75
-    MaxCollisionCheckRate=120
-    LocationErrorTolerance=36
-    AngleErrorTolerance=-0.5
+    ProjectileCompensationLimit=125
+    MaxCollisionCheckRate=90
     bForceStartFireRPCs=true
+    ForceStartFireThreshold=0.1
+    BASLocationTolerance=36.0
+    BASAngleTolerance=-0.5
+    BASTemporalTolerance=50
     bClientSideCollisions=true
-    PingSpikeTolerance=48
+    CSCSpatialTolerance=3.0
+    CSCTemporalTolerance=50
     bRubberbandingFix=false
     bLinkMeshes=true
     bNotifyRejectedHits=true
