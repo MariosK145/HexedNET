@@ -155,8 +155,9 @@ static function InstantFireTrace(MutHexedNET HexedNET,
             }
             else if (!Hit.bWorldGeometry)
             {
-                if (Hit.IsA('Vehicle')
+                if ((Hit.IsA('Vehicle')
                     || (!Hit.IsA('Pawn') && !Hit.IsA('HitScanBlockingVolume')))
+                    && WeaponAttachment(WF.Weapon.ThirdPersonActor) != None)
                 {
                     WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(
                         Hit, HitLocation, HitNormal);
@@ -183,7 +184,8 @@ static function InstantFireTrace(MutHexedNET HexedNET,
         {
             HitLocation = End;
             HitNormal = Vect(0, 0, 0);
-            WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(Hit, HitLocation, HitNormal);
+            if (WeaponAttachment(WF.Weapon.ThirdPersonActor) != None)
+                WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(Hit, HitLocation, HitNormal);
         }
         WF.SpawnBeamEffect(Start, Dir, HitLocation, HitNormal, ReflectNum);
         if (WF.Level.NetMode != NM_Client && bDoReflect && ++ReflectNum < 4)

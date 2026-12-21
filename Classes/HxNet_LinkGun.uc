@@ -53,7 +53,13 @@ simulated event ClientStartFire(int Mode)
 
 function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
-    HxNet_LinkAltFire(FireMode[Mode]).ApplyBAS(BAS);
+    local HxNet_LinkAltFire Fire;
+
+    if (Mode < ArrayCount(FireMode))
+        Fire = HxNet_LinkAltFire(FireMode[Mode]);
+    if (Fire == None)
+        return;
+    Fire.ApplyBAS(BAS);
     ServerStartFire(Mode);
     class'HxNTWeapon'.static.ServerStopForcedFire(Self, Client, Mode);
 }
