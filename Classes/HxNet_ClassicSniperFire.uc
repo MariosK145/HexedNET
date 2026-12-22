@@ -52,7 +52,7 @@ function DoTrace(Vector Start, Rotator Dir)
                     Momentum * X,
                     DamageTypeHeadShot);
             }
-            else if (Pawn(Hit) != None && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))
+            else if (Pawn(Hit) != None && HexedNET.IsRewoundHeadShot(Pawn(Hit), HitLocation, X))
             {
                 Hit.TakeDamage(
                     DamageMax * HeadShotDamageMult,

@@ -25,6 +25,7 @@ var config int CSCTemporalTolerance;
 var config bool bRubberbandingFix;
 var config bool bLinkMeshes;
 var config bool bLogReconciliation;
+var config bool bCylinderRelativeHeadshots;
 var config bool bNotifyRejectedHits;
 var config float RejectedHitNoticeInterval;
 var array<string> DisabledWeapons;
@@ -352,6 +353,19 @@ function HxNTPawnTracker FindPawnTracker(Pawn P)
         }
     }
     return None;
+}
+
+function bool IsRewoundHeadShot(Pawn P, Vector HitLocation, Vector Direction)
+{
+    local HxNTPawnTracker Tracker;
+
+    if (bCylinderRelativeHeadshots)
+    {
+        Tracker = FindPawnTracker(P);
+        if (Tracker != None)
+            Tracker.AdjustHeadshotTrace(HitLocation, Direction);
+    }
+    return P.IsHeadShot(HitLocation, Direction, 1.0);
 }
 
 function PrunePawnTrackers()
@@ -1250,6 +1264,7 @@ defaultproperties
     CSCTemporalTolerance=50
     bRubberbandingFix=false
     bLinkMeshes=true
+    bCylinderRelativeHeadshots=true
     bNotifyRejectedHits=true
     RejectedHitNoticeInterval=3.0
 }

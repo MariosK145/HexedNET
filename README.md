@@ -56,3 +56,15 @@ the target that player's client-side collision reported, that player sees
 sent to the shooter only, at most once per `RejectedHitNoticeInterval` seconds
 (default 3). Disable it with `bNotifyRejectedHits=False` in
 `[HexedNET.MutHexedNET]`.
+
+## Headshot approximation
+
+For compensated Lightning Gun and Classic Sniper shots, the headshot ray is
+scaled between the rewound and current pawn cylinders before the stock
+headshot check. Damage and effects still use the original hit location and
+direction. This approximates cylinder differences, especially crouch
+transitions; it does not rewind the animated head pose. The tracker records
+crouch state, not arbitrary changes to collision dimensions. Vehicles keep
+their stock checks. Set
+`bCylinderRelativeHeadshots=False` in `[HexedNET.MutHexedNET]` to use the
+previous translated-ray behavior.

@@ -183,6 +183,35 @@ function Pawn GetTracked(out Vector HitLocation)
     return Tracked;
 }
 
+final function AdjustHeadshotTrace(out Vector HitLocation, out Vector Direction)
+{
+    local Vector Offset;
+    local float RadiusScale;
+    local float HeightScale;
+
+    if (Tracked == None || !bUseCylinderCollision || !Tracked.bUseCylinderCollision)
+        return;
+    if (CollisionRadius <= 0 || CollisionHeight <= 0
+        || Tracked.CollisionRadius <= 0 || Tracked.CollisionHeight <= 0)
+    {
+        Warn("HexedNET: invalid cylinder size for headshot adjustment");
+        return;
+    }
+    RadiusScale = Tracked.CollisionRadius / CollisionRadius;
+    HeightScale = Tracked.CollisionHeight / CollisionHeight;
+    if (RadiusScale == 1.0 && HeightScale == 1.0)
+        return;
+    Offset = HitLocation - Tracked.Location;
+    Offset.X *= RadiusScale;
+    Offset.Y *= RadiusScale;
+    Offset.Z *= HeightScale;
+    HitLocation = Tracked.Location + Offset;
+    Direction.X *= RadiusScale;
+    Direction.Y *= RadiusScale;
+    Direction.Z *= HeightScale;
+    Direction = Normal(Direction);
+}
+
 // TODO: TELEPORTS! Both here and in Rewind() we should take teleports into account.
 // Requires additional logic to track the snapshot where a teleport occurred
 // Is checking Tracked.bJustTeleported enough?

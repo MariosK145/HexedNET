@@ -20,6 +20,7 @@ function DoTrace(Vector Start, Rotator Dir)
     local float TmpTraceRange;
     local bool bDoReflect;
     local bool bRewind;
+    local bool bRewoundTrace;
     local int Damage;
     local int ReflectNum;
     local int ArcsRemaining;
@@ -45,6 +46,7 @@ function DoTrace(Vector Start, Rotator Dir)
     while (true)
     {
         bDoReflect = false;
+        bRewoundTrace = false;
         X = Vector(Dir);
         End = Start + TmpTraceRange * X;
         if (bRewind)
@@ -60,6 +62,7 @@ function DoTrace(Vector Start, Rotator Dir)
                 Hit = HexedNET.RewoundTrace(Weapon, HitLocation, HitNormal, End, Start);
             }
             HexedNET.UndoRewind();
+            bRewoundTrace = true;
             TmpHitEmitClass = class'HxNet_NewLightningBolt';
             bRewind = false;
         }
@@ -98,7 +101,9 @@ function DoTrace(Vector Start, Rotator Dir)
                             DamageTypeHeadShot);
                     }
                     else if (Pawn(Hit) != None && ArcsRemaining == NumArcs
-                        && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))
+                        && ((bRewoundTrace
+                                && HexedNET.IsRewoundHeadShot(Pawn(Hit), HitLocation, X))
+                            || (!bRewoundTrace && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))))
                     {
                         Hit.TakeDamage(
                             Damage * HeadShotDamageMult,
