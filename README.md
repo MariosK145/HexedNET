@@ -4,6 +4,11 @@ HexedNET started as a fork of [WSUTComp](https://github.com/zenakuten/WSUTComp) 
 Now it became its own implementation of lag compensation, with most of the code base entirely rewritten, although the underlying compensation techniques are the same.
 Releases are bundled together with HexedUT (see [HexedUT2k4](https://github.com/hexengraf/HexedUT2k4)), with detailed configuration instructions [here](https://github.com/hexengraf/HexedUT2k4/blob/master/CONFIGURATION.md).
 
+## Investigation reports
+
+See [hit registration and network investigation](Docs/HitRegistration/README.md)
+for historical test results and limitations.
+
 ## Standalone configuration migration
 
 Rename `LocationErrorTolerance` to `BASLocationTolerance`,
