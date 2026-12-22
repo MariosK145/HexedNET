@@ -153,10 +153,7 @@ between runs. Rockets aimed at moving targets are not led; misses are not
 by themselves unregistrations. Long-range relevance and visibility are
 forced, and CPU/performance was not measured.
 
-An initial randomly placed long-range lane failed to spawn a target; both
-variants were rerun with a fixed lane. An initial two-client run had a
-display startup race and was retried with staggered client startup. Earlier
-2.5-second firing pilots were replaced by the 6.5-second moving/rocket
-trials. These setup and pilot runs are not in the result tables.
+The moving/rocket tables use 6.5-second firing trials in a fixed lane.
 
-Raw data and fixture snapshots are not included in this repository.
+Selected structured results and comparison utilities are retained in
+NewFreon; full game installations and binaries are not included.

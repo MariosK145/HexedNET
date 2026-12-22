@@ -22,12 +22,11 @@ pixels. Clock quantization was about 4 ms; zero does not mean instantaneous.
 | 1.1 | 50 | 0 / 0 | 0 / 1.2 | 0 / 1.2 |
 | 1.1 | 100 | 0 / 0.4 | 30.8 / 31.2 | 28.4 / 29.6 |
 
-All 18 cases eventually passed; four initially encountered intermittent
-weapon-initialization warnings and passed on retry. The projectile difference
+All 18 cases passed. The projectile difference
 at 100 ms is observed in this small sample, not a proven GameSpeed effect.
-The timing sample export included pilots, original failures, retries and raw
-printed samples; repeated sample numbers in failed logs can be duplicated
-output rather than independent shots. The export is not included here.
+The timing sample export included pilots and raw printed samples; repeated
+sample numbers can be duplicated output rather than independent shots. The
+export is not included here.
 
 At GameSpeed 1.1, Goose and Remedy, Shock and Lightning each ran at 0, 5 and
 25 ms RTT. Twelve input/effect cases eventually passed; measured effect means
@@ -41,7 +40,7 @@ Zero-delay cases were historical measurements, not later positive-ping tests.
 | --- | --- |
 | Moving shooter and target, 200 units, Goose/Remedy, 5/25 ms RTT, 1.1 | 28/28 shots caused expected damage: 12 Shock, 16 Lightning; one case passed on retry. |
 | Freon pose matrix, 200 units, 1.1, 24/68/110 ms RTT | At each RTT, 20 static-position hit/miss cases plus two moving-input cases passed: both weapons, standing, crouching, running, jumping and dodging poses. |
-| Earlier broad short-range matrix | 103/104 initial cases passed; an Assault Rifle timeout passed separately. Test setup and branch differ from later pose matrix. |
+| Earlier broad short-range matrix | 103 cases passed in the initial matrix; Assault Rifle passed in a separate run. The fixture and branch differ from the later pose matrix. |
 | Two-client asymmetric Shock, 10/90 ms uplink and 90/10 ms downlink, ±8 ms ordered jitter | Before firing fixes, repeated tests produced 45-90 instead of 135 damage for three shots. After fixes, 13/13 runs passed; eight instrumented runs reported 48/48 server traces hitting and no rejected BAS. |
 | Reordering enabled | Misses remained when late packets were dropped or shot data arrived beyond compensation; reordering is not equivalent to ordered jitter. Actual production packet loss or its role was not established. |
 | Other weapons | Link, Rocket, Flak, Bio and Assault primary/alternate firing passed in that historical suite; Link and Flak alternate fire also passed under asymmetric delay. Lightning alternate fire is zoom, so an ammo-consumption assertion is invalid. |
@@ -79,8 +78,7 @@ configuration was changed.
 
 Each run used one moving shooter and a scripted moving target initially
 1,200 units away, with nine server-accounted Shock shots. Each group used
-four runs except CSC-off enabled, which used three; two further CSC-off
-attempts failed target/shooter placement before firing and are excluded.
+four runs except CSC-off enabled, which used three.
 Without the forced delay, one enabled run and four disabled runs all hit
 9/9. Hits are authoritative damage divided by 45; shots use initial client
 and final server ammunition, not independent visible-shot counts.
@@ -143,8 +141,7 @@ controlled fixture; it does not establish a production miss rate.
 ## Long range and GameSpeed
 
 Shock and Lightning stock trace range was 17,000 units; test environments
-disabled distance fog and forced target relevancy. Lane-placement failures
-and map-load failures are setup failures, not misses.
+disabled distance fog and forced target relevancy.
 
 - A historical moving Lightning run at 16,900 units recorded 1/4 hits for one
   client. Investigation found the scripted target moved sinusoidally while

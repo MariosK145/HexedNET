@@ -4,7 +4,8 @@ Historical evidence collected from the shot-timing, UDP/performance and
 related hit-registration sessions. These are results from different commits,
 fixtures and dates, **not one controlled experiment**.
 
-Raw data and test tools are not included in this repository.
+Selected 2026-12-22 evidence and experimental tools are retained in
+NewFreon's `Research/HexedNET-2026-12-22` directory, outside this submodule.
 
 ## Summary
 
@@ -36,6 +37,8 @@ Raw data and test tools are not included in this repository.
 
 ## Contents
 
+- [Headshot test comparison](headshot-comparison-2026-12-22.md): rewound
+  cylinder approximations and the experimental head-center surrogate.
 - [Hit registration and timing](hit-registration.md): test results, visual
   geometry, warnings and limitations.
 - [Upstream versus fork A/B](hexednet-ab-2026-12-21.md): every recorded

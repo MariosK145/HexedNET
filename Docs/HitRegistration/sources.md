@@ -29,7 +29,9 @@ crouch snapshots, `619fd6c` diagnostics, `9cb7d0f` forced-fire stop and
 5. Upstream merge evaluation:
    merge choices and comparative test results.
 
-Session transcripts and raw data are not included in this repository.
+Session transcripts are not included. Selected 2026-12-22 evidence is
+retained in NewFreon's `Research/HexedNET-2026-12-22` directory; other older
+data may not be retained.
 
 A separate unretained first 1.1 long-range failure is documented in the later
 session summary; only two detailed 1.1 repeat logs were retained.

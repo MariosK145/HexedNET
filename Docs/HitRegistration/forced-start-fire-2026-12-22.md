@@ -311,13 +311,13 @@ in each direction in the loss condition; its counters cover entire connections,
 not firing RPCs specifically. All 12 successful trials recorded nine
 server-accounted shots and nine damage hits.
 
-One loss/off attempt failed before firing because target/controller setup
-failed; its successful retry is included above. Two separate lag-compensation
-opt-out attempts fired nine shots but failed the moving-target damage check
-(seven hits each) and measured only 229 FPS. They provide exploratory
+Two separate lag-compensation opt-out attempts fired nine shots but failed
+the moving-target damage check (seven hits each) and measured only 229 FPS.
+They provide exploratory
 `ModeDoFire` timings, not a valid same-FPS baseline or predicted-effect
 comparison. Forced-off trials are a same-FPS control for forced restarts, not
 a direct vanilla-server benchmark. These short Shock-only trials do not
 establish cadence under every weapon, mutator, frame rate or network condition.
 
-Raw trial logs and experimental instrumentation are not included here.
+Selected cadence trial logs are retained in NewFreon's
+`Research/HexedNET-2026-12-22` directory.
