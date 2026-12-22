@@ -26,6 +26,7 @@ var config bool bRubberbandingFix;
 var config bool bLinkMeshes;
 var config bool bLogReconciliation;
 var config bool bCylinderRelativeHeadshots;
+var config bool bHistoricalHeadshots;
 var config bool bNotifyRejectedHits;
 var config float RejectedHitNoticeInterval;
 var array<string> DisabledWeapons;
@@ -358,11 +359,21 @@ function HxNTPawnTracker FindPawnTracker(Pawn P)
 function bool IsRewoundHeadShot(Pawn P, Vector HitLocation, Vector Direction)
 {
     local HxNTPawnTracker Tracker;
+    local int HistoricalResult;
 
-    if (bCylinderRelativeHeadshots)
+    if (bHistoricalHeadshots || bCylinderRelativeHeadshots)
     {
         Tracker = FindPawnTracker(P);
-        if (Tracker != None)
+        if (Tracker != None && bHistoricalHeadshots)
+        {
+            HistoricalResult = Tracker.HistoricalHeadShot(HitLocation, Direction);
+            if (bLogReconciliation)
+                Log("HexedNET Headshot: pawn=" $ P $ " historical=" $ (HistoricalResult >= 0)
+                    $ " result=" $ HistoricalResult);
+            if (HistoricalResult >= 0)
+                return HistoricalResult == 1;
+        }
+        if (Tracker != None && bCylinderRelativeHeadshots)
             Tracker.AdjustHeadshotTrace(HitLocation, Direction);
     }
     return P.IsHeadShot(HitLocation, Direction, 1.0);
@@ -1265,6 +1276,7 @@ defaultproperties
     bRubberbandingFix=false
     bLinkMeshes=true
     bCylinderRelativeHeadshots=true
+    bHistoricalHeadshots=false
     bNotifyRejectedHits=true
     RejectedHitNoticeInterval=3.0
 }

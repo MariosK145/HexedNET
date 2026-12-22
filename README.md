@@ -57,14 +57,37 @@ sent to the shooter only, at most once per `RejectedHitNoticeInterval` seconds
 (default 3). Disable it with `bNotifyRejectedHits=False` in
 `[HexedNET.MutHexedNET]`.
 
-## Headshot approximation
+## Headshot history and approximation
+
+Historical headshots are experimental and disabled by default. Set
+`bHistoricalHeadshots=True` in `[HexedNET.MutHexedNET]` to enable them on a
+dedicated server. For compensated Lightning Gun and Classic Sniper shots,
+the tracker samples a separate pawn's estimate of the stock head pose each
+server tick and interpolates its head center and radius at the selected
+rewind time. It does not sample the real pawn's bones or change its pose
+while recording history.
+
+History applies to `xPawn` and its subclasses, including MiAFreon and 3SPN
+pawns. Historical classification replaces any subclass `IsHeadShot` override
+when history is available; fallback still calls the existing check.
+Missing or incompatible samples, absent head meshes and unsupported server
+modes also fall back to the existing check. Mesh or head-bone changes are
+not interpolated across. With `bLogReconciliation=True`, a
+`HexedNET Headshot` line records whether history was used.
+
+The surrogate approximates the dedicated server's stock animation choice;
+it does not recover the pose displayed on a client. It adds a hidden,
+nonreplicated surrogate pawn per supported tracked pawn and captures every
+tracker tick. Cost and accuracy across player models, custom animations,
+teleports and full matches are not established; evaluate before enabling it
+on a production server.
 
 For compensated Lightning Gun and Classic Sniper shots, the headshot ray is
-scaled between the rewound and current pawn cylinders before the stock
-headshot check. Damage and effects still use the original hit location and
-direction. This approximates cylinder differences, especially crouch
-transitions; it does not rewind the animated head pose. The tracker records
-crouch state, not arbitrary changes to collision dimensions. Vehicles keep
-their stock checks. Set
+otherwise scaled between the rewound and current pawn cylinders before the
+stock headshot check. Damage and effects always use the original hit
+location and direction. This fallback approximates cylinder differences,
+especially crouch transitions; it does not rewind the animated head pose.
+The tracker records crouch state, not arbitrary changes to collision
+dimensions. Vehicles keep their stock checks. Set
 `bCylinderRelativeHeadshots=False` in `[HexedNET.MutHexedNET]` to use the
-previous translated-ray behavior.
+previous translated-ray fallback.

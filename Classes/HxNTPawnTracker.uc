@@ -6,12 +6,22 @@ struct PawnHistoryElement
     var Vector Location;
     var Rotator Rotation;
     var bool bCrouched;
+    var Vector HeadOffset;
+    var float HeadRadius;
+    var Mesh HeadMesh;
+    var name HeadBone;
+    var bool bValidHead;
 };
 
 var Pawn Tracked;
 var private MutHexedNET HexedNET;
 var private array<PawnHistoryElement> Snapshots;
 var private bool bCrouched;
+var private HxNTHeadPoseProbe HeadProbe;
+var private Vector RewoundHeadOffset;
+var private float RewoundHeadRadius;
+var private bool bHasRewoundHead;
+var private bool bWarnedHeadProbe;
 
 function PostBeginPlay()
 {
@@ -21,6 +31,13 @@ function PostBeginPlay()
 
 function SetTracked(Pawn P)
 {
+    if (HeadProbe != None)
+    {
+        HeadProbe.Destroy();
+        HeadProbe = None;
+    }
+    bHasRewoundHead = false;
+    bWarnedHeadProbe = false;
     Tracked = P;
     SetOwner(Tracked);
     bUseCylinderCollision = Tracked.bUseCylinderCollision;
@@ -68,6 +85,7 @@ final function Rewind(float CompensationTime)
     local int Lo;
     local int Up;
 
+    bHasRewoundHead = false;
     if (Tracked == None || Tracked.DrivenVehicle != None)
     {
        return;
@@ -98,6 +116,25 @@ final function Rewind(float CompensationTime)
             SetRotation(Snapshots[Lo].Rotation);
         }
         SetCrouched(Snapshots[Lo].bCrouched);
+        if (HexedNET.bHistoricalHeadshots && Snapshots[Lo].bValidHead)
+        {
+            if (Snapshots[Lo].Timestamp >= TargetTimestamp || Lo == Snapshots.Length - 1)
+            {
+                RewoundHeadOffset = Snapshots[Lo].HeadOffset;
+                RewoundHeadRadius = Snapshots[Lo].HeadRadius;
+                bHasRewoundHead = true;
+            }
+            else if (Snapshots[Up].bValidHead
+                && Snapshots[Lo].HeadMesh == Snapshots[Up].HeadMesh
+                && Snapshots[Lo].HeadBone == Snapshots[Up].HeadBone)
+            {
+                RewoundHeadOffset = Snapshots[Up].HeadOffset
+                    + Alpha * (Snapshots[Lo].HeadOffset - Snapshots[Up].HeadOffset);
+                RewoundHeadRadius = Snapshots[Up].HeadRadius
+                    + Alpha * (Snapshots[Lo].HeadRadius - Snapshots[Up].HeadRadius);
+                bHasRewoundHead = true;
+            }
+        }
     }
     // More comments from WSUTComp:
     // Without LinkMesh enabled, this logic will not let you hit the vehicle if the main seat is
@@ -145,6 +182,8 @@ event TakeDamage(int Damage,
 
 event Destroyed()
 {
+    if (HeadProbe != None)
+        HeadProbe.Destroy();
     LinkMesh(None);
     Super.Destroyed();
 }
@@ -153,6 +192,7 @@ function Tick(float DeltaTime)
 {
     local float OldestTimestamp;
     local int i;
+    local Vector HeadLocation;
 
     if (Tracked != None)
     {
@@ -167,7 +207,62 @@ function Tick(float DeltaTime)
         Snapshots[i].Location = Tracked.Location;
         Snapshots[i].Rotation = Tracked.Rotation;
         Snapshots[i].bCrouched = Tracked.bIsCrouched;
+        Snapshots[i].bValidHead = false;
+        if (HexedNET.bHistoricalHeadshots && SupportsHistoricalHeadshots())
+        {
+            if (HeadProbe == None)
+            {
+                HeadProbe = Spawn(class'HxNTHeadPoseProbe', Self);
+                if (HeadProbe == None && !bWarnedHeadProbe)
+                {
+                    Warn("HexedNET: could not spawn head pose surrogate for" @ Tracked);
+                    bWarnedHeadProbe = true;
+                }
+            }
+            if (HeadProbe != None && HeadProbe.Capture(Tracked, HeadLocation))
+            {
+                bWarnedHeadProbe = false;
+                Snapshots[i].HeadOffset = HeadLocation - Tracked.Location;
+                Snapshots[i].HeadRadius = Tracked.HeadRadius * Tracked.HeadScale;
+                Snapshots[i].HeadMesh = Tracked.Mesh;
+                Snapshots[i].HeadBone = Tracked.HeadBone;
+                Snapshots[i].bValidHead = true;
+            }
+            else if (HeadProbe != None && !bWarnedHeadProbe)
+            {
+                Warn("HexedNET: could not capture head pose for" @ Tracked);
+                bWarnedHeadProbe = true;
+            }
+        }
     }
+}
+
+final function bool SupportsHistoricalHeadshots()
+{
+    return Level.NetMode == NM_DedicatedServer && Tracked != None && bUseCylinderCollision
+        && Tracked.bUseCylinderCollision && Tracked.Mesh != None && Tracked.HeadBone != ''
+        && Tracked.IsA('xPawn');
+}
+
+// Returns -1 when history is unavailable, otherwise 0 for body or 1 for head.
+final function int HistoricalHeadShot(Vector HitLocation, Vector Direction)
+{
+    local Vector Segment, Diff;
+    local float Projection, SizeSquared;
+
+    if (!bHasRewoundHead || Tracked == None)
+        return -1;
+    Segment = Direction * (2.0 * (CollisionHeight + CollisionRadius));
+    SizeSquared = Segment dot Segment;
+    Diff = Tracked.Location + RewoundHeadOffset - HitLocation;
+    if (SizeSquared > 0.0)
+    {
+        Projection = FClamp((Segment dot Diff) / SizeSquared, 0.0, 1.0);
+        Diff -= Projection * Segment;
+    }
+    if (VSize(Diff) < RewoundHeadRadius)
+        return 1;
+    return 0;
 }
 
 // TODO: what about self-inflicted splash damage if target is close?
