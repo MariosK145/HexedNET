@@ -38,7 +38,7 @@ NewFreon's `Research/HexedNET-2026-12-22` directory, outside this submodule.
 ## Contents
 
 - [Headshot test comparison](headshot-comparison-2026-12-22.md): rewound
-  cylinder approximations and the experimental head-center surrogate.
+  cylinder approximations, surrogate comparisons and opt-in runtime checks.
 - [Hit registration and timing](hit-registration.md): test results, visual
   geometry, warnings and limitations.
 - [Upstream versus fork A/B](hexednet-ab-2026-12-21.md): every recorded
