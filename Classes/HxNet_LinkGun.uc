@@ -5,6 +5,7 @@ class HxNet_LinkGun extends LinkGun
     CacheExempt;
 
 var private HxNTClient Client;
+var private bool bWarnedPlasmaFireModeMismatch;
 
 replication
 {
@@ -42,10 +43,23 @@ function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
     local HxNet_LinkAltFire Fire;
 
-    if (Mode < ArrayCount(FireMode))
-        Fire = HxNet_LinkAltFire(FireMode[Mode]);
-    if (Fire == None)
+    if (Mode >= ArrayCount(FireMode) || FireMode[Mode] == None)
         return;
+    Fire = HxNet_LinkAltFire(FireMode[Mode]);
+    if (Fire == None)
+    {
+        if (Mode == 0)
+        {
+            if (!bWarnedPlasmaFireModeMismatch)
+            {
+                Warn("HexedNET: Link Gun plasma fire mode mismatch; using server fire mode "
+                    $ FireMode[Mode].Class);
+                bWarnedPlasmaFireModeMismatch = true;
+            }
+            ServerStartFire(Mode);
+        }
+        return;
+    }
     ServerStartFire(Mode);
     Fire.ApplyBAS(BAS);
 }
