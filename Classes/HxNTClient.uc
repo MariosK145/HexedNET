@@ -269,7 +269,7 @@ final function float GetRTTDeviation(float RTT)
         - GetCompensationTime();
 }
 
-simulated function float GetReferenceTimestamp()
+simulated final function float GetReferenceTimestamp()
 {
     return ReferenceTimestamp + (Level.TimeSeconds - PingArrivalTime);
 }

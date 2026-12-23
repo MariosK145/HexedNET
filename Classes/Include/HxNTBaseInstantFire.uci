@@ -5,8 +5,8 @@ var private MutHexedNET HexedNET;
 var private HxNTClient Client;
 var private Vector BASStart;
 var private Rotator BASAim;
+var private float DelayStartFireTime;
 var private bool bUseBAS;
-var private float BASReceiveTime;
 var private Actor ExpectedHit;
 var private bool bUseCSC;
 var private bool bClientDelayStopFire;
@@ -77,7 +77,6 @@ function ApplyBAS(HxNTWeapon.HxBAS BAS)
         HexedNET.LogBAS(Instigator, bUseBAS, BASStart - CurrentStart,
             BASAim, CurrentAim, Level.TimeSeconds - BAS.Timestamp);
         RTTDeviation = Client.GetRTTDeviation(Level.TimeSeconds - BAS.Timestamp);
-        BASReceiveTime = Level.TimeSeconds;
         if (!bFireOnRelease && HexedNET.WantsStopFire(FireRate))
         {
             bServerDelayStopFire = true;
@@ -93,36 +92,31 @@ function ApplyCSC(Actor NewHit)
 
 function SynchronizeFireTime(float MaxDelay)
 {
-    local float CadenceDeviation;
-    local float FireWait;
+    local float ServerFireDelay;
 
-    CadenceDeviation = FMin(RTTDeviation, MaxDelay);
-    if (MaxDelay > 0.0)
+    if (WantsLagCompensation())
     {
-        if (bServerDelayStartFire)
+        if (MaxDelay > 0.0)
         {
-            NextFireTime -= MaxDelay + 0.001;
-            CadenceDeviation = MaxDelay;
+            if (bServerDelayStartFire)
+            {
+                NextFireTime -= MaxDelay + 0.001;
+                if (DelayStartFireTime > 0.0)
+                {
+                    ServerFireDelay = Level.TimeSeconds - DelayStartFireTime;
+                    if (ServerFireDelay > 0.0)
+                    {
+                        RTTDeviation += ServerFireDelay;
+                    }
+                }
+            }
+            else if (RTTDeviation > 0.0)
+            {
+                NextFireTime -= FMin(RTTDeviation, MaxDelay);
+            }
         }
-        else if (CadenceDeviation > 0.0)
-        {
-            NextFireTime -= CadenceDeviation;
-        }
     }
-    if (BASReceiveTime > 0.0)
-    {
-        FireWait = Level.TimeSeconds - BASReceiveTime;
-    }
-    // A BAS start the server had to postpone is executed later than the client fired, so
-    // extend the rewind by the wait instead of replacing it with the cadence correction.
-    if (FireWait > 0.0)
-    {
-        RTTDeviation += FireWait;
-    }
-    else
-    {
-        RTTDeviation = CadenceDeviation;
-    }
+    DelayStartFireTime = 0.0;
 }
 
 function PlayFiring()
@@ -160,8 +154,7 @@ function DoFireEffect()
     bUseBAS = false;
     bUseCSC = false;
     ExpectedHit = None;
-    RTTDeviation = 0;
-    BASReceiveTime = 0;
+    RTTDeviation = 0.0;
 }
 
 event ModeDoFire()
@@ -171,6 +164,22 @@ event ModeDoFire()
     {
         bIsFiring = false;
         bClientDelayStopFire = false;
+    }
+}
+
+event ModeTick(float DT)
+{
+    Super.ModeTick(DT);
+    if (bServerDelayStartFire)
+    {
+        if (!bIsFiring && DelayStartFireTime ~= 0.0)
+        {
+            DelayStartFireTime = Level.TimeSeconds;
+        }
+    }
+    else
+    {
+        DelayStartFireTime = 0.0;
     }
 }
 

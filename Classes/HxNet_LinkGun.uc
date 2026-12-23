@@ -82,7 +82,9 @@ simulated function bool StartFire(int Mode)
     local float MaxDelay;
 
     if (Role < ROLE_Authority)
-        return FixExclusiveModeSwitch(Mode);
+    {
+        return class'HxNTWeapon'.static.FixExclusiveModeSwitch(Self, Mode, Super.StartFire(Mode));
+    }
     MaxDelay = Level.TimeSeconds - FireMode[Mode].NextFireTime;
     if (Super.StartFire(Mode))
     {
