@@ -4,6 +4,7 @@ var HxNTClient Client;
 var int UID;
 var int Index;
 var int FlockGroup;
+var int OwnerID;
 var bool bShouldRemove;
 
 var private HxNTWeaponInfo WeaponInfo;
@@ -18,7 +19,7 @@ replication
         DoMove, DoSetLocation;
 
     reliable if (Role == ROLE_Authority && bNetInitial)
-        Client, UID, Index, FlockGroup;
+        Client, UID, Index, OwnerID, FlockGroup;
 }
 
 simulated event PostNetBeginPlay()
@@ -147,6 +148,7 @@ simulated function PopulateFlock()
         foreach DynamicActors(class'HxNet_RocketProj', R)
         {
             if (R != Self && R.FlockGroup == FlockGroup
+                && R.OwnerID == OwnerID && R.FlockIndex == FlockIndex
                 && R.Index != Index && R.Index >= 0 && R.Index <= 2)
             {
                 SetDeterministicFlock(R);
