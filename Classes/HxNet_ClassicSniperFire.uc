@@ -20,10 +20,10 @@ function DoTrace(Vector Start, Rotator Dir)
     }
     X = Vector(Dir);
     End = Start + TraceRange * X;
-    if (bDoRecon)
+    if (bUseCSC)
     {
         Hit = HexedNET.ReconTrace(
-            Weapon, HitLocation, HitNormal, End, Start, GetCompensationTime(), ClientHit);
+            Weapon, HitLocation, HitNormal, End, Start, GetCompensationTime(), ExpectedHit);
     }
     else
     {
@@ -52,7 +52,7 @@ function DoTrace(Vector Start, Rotator Dir)
                     Momentum * X,
                     DamageTypeHeadShot);
             }
-            else if (Pawn(Hit) != None && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))
+            else if (Pawn(Hit) != None && HexedNET.IsRewoundHeadShot(Pawn(Hit), HitLocation, X))
             {
                 Hit.TakeDamage(
                     DamageMax * HeadShotDamageMult,
@@ -87,16 +87,11 @@ function DoTrace(Vector Start, Rotator Dir)
     }
 }
 
-function GetStartAndAim(out Vector Start, out Rotator Aim)
+function ApplyWeaponOffsetAndSpread()
 {
-    Start = Instigator.Location + Instigator.EyePosition();
-    Aim = AdjustAim(Start, AimError);
-}
-
-function Rotator ApplySpread(Vector Aim)
-{
-    return Rotator(
-        Aim + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
+    BASAim = Rotator(
+        Vector(BASAim)
+        + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
 }
 
 defaultproperties

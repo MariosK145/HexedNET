@@ -1,4 +1,4 @@
-class HxNTPawnTracker extends Actor;
+class HxNTPawnTracker extends HxNTActorTracker;
 
 struct PawnHistoryElement
 {
@@ -6,16 +6,22 @@ struct PawnHistoryElement
     var Vector Location;
     var Rotator Rotation;
     var bool bCrouched;
+    var Vector HeadOffset;
+    var float HeadRadius;
+    var Mesh HeadMesh;
+    var name HeadBone;
+    var bool bValidHead;
 };
 
 var Pawn Tracked;
 var private MutHexedNET HexedNET;
 var private array<PawnHistoryElement> Snapshots;
-var private float DefaultCollisionRadius;
-var private float DefaultCollisionHeight;
-var private float CrouchRadius;
-var private float CrouchHeight;
 var private bool bCrouched;
+var private HxNTHeadPoseProbe HeadProbe;
+var private Vector RewoundHeadOffset;
+var private float RewoundHeadRadius;
+var private bool bHasRewoundHead;
+var private bool bWarnedHeadProbe;
 
 function PostBeginPlay()
 {
@@ -23,20 +29,20 @@ function PostBeginPlay()
     HexedNET = MutHexedNET(Owner);
 }
 
-function SetTracked(Pawn P)
+function SetTracked(Actor T)
 {
-    if (P == None)
-    {
-        Warn("PawnCopy spawned without proper pawn");
+    if (!T.IsA('Pawn'))
         return;
+    if (HeadProbe != None)
+    {
+        HeadProbe.Destroy();
+        HeadProbe = None;
     }
-    Tracked = P;
+    bHasRewoundHead = false;
+    bWarnedHeadProbe = false;
+    Tracked = Pawn(T);
     SetOwner(Tracked);
     bUseCylinderCollision = Tracked.bUseCylinderCollision;
-    DefaultCollisionRadius = Tracked.default.CollisionRadius;
-    DefaultCollisionHeight = Tracked.default.CollisionHeight;
-    CrouchHeight = Tracked.CrouchHeight;
-    CrouchRadius = Tracked.CrouchRadius;
     bCrouched = Tracked.bIsCrouched;
     if (!bUseCylinderCollision)
     {
@@ -49,121 +55,104 @@ function SetTracked(Pawn P)
             LinkMesh(Tracked.Mesh);
         }
         // for weapon pawn, we need the vehicle's collision radius, not the turret
-        if(ONSWeaponPawn(Tracked) != None)
+        // Check if the VehicleBase actually exists before accessing its properties
+        if (ONSWeaponPawn(Tracked) != None && ONSWeaponPawn(Tracked).VehicleBase != None)
         {
-            // Check if the VehicleBase actually exists before accessing its properties
-            if (ONSWeaponPawn(Tracked).VehicleBase != None)
-            {
-                SetCollisionSize(
-                    ONSWeaponPawn(Tracked).VehicleBase.CollisionRadius,
-                    ONSWeaponPawn(Tracked).VehicleBase.CollisionHeight);
-            }
-            else
-            {
-                // Fallback to the turret's own collision if VehicleBase is missing
-                SetCollisionSize(Tracked.CollisionRadius, Tracked.CollisionHeight);
-            }
+            SetCollisionSize(
+                ONSWeaponPawn(Tracked).VehicleBase.CollisionRadius,
+                ONSWeaponPawn(Tracked).VehicleBase.CollisionHeight);
+        }
+        else
+        {
+            SetCollisionSize(Tracked.CollisionRadius, Tracked.CollisionHeight);
         }
     }
     else
     {
+        if (Mesh != None)
+        {
+            LinkMesh(None);
+        }
         SetCollisionSize(Tracked.CollisionRadius, Tracked.CollisionHeight);
     }
+    // TODO: this is a full wipe of history on vehicle enter/exit, we might want to adapt rewind
+    // in the future to gracefully transition between pawn <-> vehicle.
+    Snapshots.Length = 0;
 }
 
-function GoToPawn()
+function Rewind(float CompensationTime)
 {
-    if (Tracked != None)
+    if (SoftRewind(CompensationTime))
     {
-        SetLocation(Tracked.Location);
-        SetCollisionSize(Tracked.CollisionRadius, Tracked.CollisionHeight);
-        if (bUseCylinderCollision)
-        {
-            if (!bCrouched && Tracked.bIsCrouched)
-            {
-                SetCollisionSize(CrouchRadius, CrouchHeight);
-                bCrouched = true;
-            }
-            else if (bCrouched && !Tracked.bIsCrouched)
-            {
-                SetCollisionSize(DefaultCollisionRadius, DefaultCollisionHeight);
-                bCrouched = false;
-            }
-        }
         SetCollision(true);
     }
 }
 
-function Rewind(float CompensationTime)
+function bool SoftRewind(float CompensationTime)
 {
     local float TargetTimestamp;
     local float Alpha;
     local int Lo;
     local int Up;
 
+    bHasRewoundHead = false;
     if (Tracked == None || Tracked.DrivenVehicle != None)
     {
-       return;
+       return false;
     }
     TargetTimestamp = Level.TimeSeconds - CompensationTime;
     SetCollision(false);
     if (Snapshots.Length == 0 || Snapshots[Snapshots.Length - 1].Timestamp < TargetTimestamp)
     {
-        GoToPawn();
-        return;
-    }
-    Lo = FindLowerBound(TargetTimestamp);
-    if (Snapshots.Length > 1 && Snapshots[Lo].Timestamp < TargetTimestamp)
-    {
-        Up = Lo + 1;
-        if (bUseCylinderCollision)
-        {
-            if (!bCrouched && Snapshots[Up].bCrouched && Snapshots[Lo].bCrouched)
-            {
-                SetCollisionSize(CrouchRadius, CrouchHeight);
-                bCrouched = true;
-            }
-            else if (bCrouched && (!Snapshots[Up].bCrouched || !Snapshots[Lo].bCrouched))
-            {
-                SetCollisionSize(DefaultCollisionRadius, DefaultCollisionHeight);
-                bCrouched = false;
-            }
-        }
-        Alpha = GetAlpha(TargetTimestamp, Snapshots[Lo].Timestamp, Snapshots[Up].Timestamp);
-        SetLocation(
-            Snapshots[Up].Location + Alpha * (Snapshots[Lo].Location - Snapshots[Up].Location));
-        // TODO: interpolate rotation?
-        SetRotation(Snapshots[Up].Rotation);
+        SetLocation(Tracked.Location);
+        SetRotation(Tracked.Rotation);
+        SetCrouched(Tracked.bIsCrouched);
     }
     else
     {
-        // FixMe: This shouldn't need to be set unless it changes
-        if (Snapshots[Lo].bCrouched)
+        Lo = FindLowerBound(TargetTimestamp);
+        if (Snapshots.Length > 1 && Snapshots[Lo].Timestamp < TargetTimestamp)
         {
-            SetCollisionSize(CrouchRadius, CrouchHeight);
+            Up = Lo + 1;
+            Alpha = GetAlpha(TargetTimestamp, Snapshots[Lo].Timestamp, Snapshots[Up].Timestamp);
+            SetLocation(
+                Snapshots[Up].Location + Alpha * (Snapshots[Lo].Location - Snapshots[Up].Location));
+            // TODO: interpolate rotation?
+            SetRotation(Snapshots[Up].Rotation);
         }
-        else if (Tracked.IsA('xPawn'))
+        else
         {
-            SetCollisionSize(DefaultCollisionRadius, DefaultCollisionHeight);
+            SetLocation(Snapshots[Lo].Location);
+            SetRotation(Snapshots[Lo].Rotation);
         }
-        else if (bUseCylinderCollision)
+        SetCrouched(Snapshots[Lo].bCrouched);
+        if (HexedNET.bHistoricalHeadshots && Snapshots[Lo].bValidHead)
         {
-            SetCollisionSize(Tracked.CollisionRadius, Tracked.CollisionHeight);
+            if (Snapshots[Lo].Timestamp >= TargetTimestamp || Lo == Snapshots.Length - 1)
+            {
+                RewoundHeadOffset = Snapshots[Lo].HeadOffset;
+                RewoundHeadRadius = Snapshots[Lo].HeadRadius;
+                bHasRewoundHead = true;
+            }
+            else if (Snapshots[Up].bValidHead
+                && Snapshots[Lo].HeadMesh == Snapshots[Up].HeadMesh
+                && Snapshots[Lo].HeadBone == Snapshots[Up].HeadBone)
+            {
+                RewoundHeadOffset = Snapshots[Up].HeadOffset
+                    + Alpha * (Snapshots[Lo].HeadOffset - Snapshots[Up].HeadOffset);
+                RewoundHeadRadius = Snapshots[Up].HeadRadius
+                    + Alpha * (Snapshots[Lo].HeadRadius - Snapshots[Up].HeadRadius);
+                bHasRewoundHead = true;
+            }
         }
-        SetLocation(Snapshots[Lo].Location);
-        SetRotation(Snapshots[Lo].Rotation);
     }
     // More comments from WSUTComp:
     // Without LinkMesh enabled, this logic will not let you hit the vehicle if the main seat is
     // occupied (if gunner then works fine) - Calypto
     // Do not enable collision for passenger seats to prevent the phantom cylinder shield
     // A vehicle attached to another vehicle is a passenger seat
-    if (Tracked.bCollideActors
-        && (!Tracked.IsA('Vehicle') || Tracked.Base == None || !Tracked.Base.IsA('Vehicle')))
-    {
-        // Enable collision for infantry and main vehicles
-        SetCollision(true);
-    }
+    return Tracked.bCollideActors
+        && (!Tracked.IsA('Vehicle') || Tracked.Base == None || !Tracked.Base.IsA('Vehicle'));
 }
 
 function UndoRewind()
@@ -171,31 +160,20 @@ function UndoRewind()
     SetCollision(false);
 }
 
-function bool IsNearHistory(Vector TestLocation, float Tolerance)
+final function SetCrouched(bool bNewCrouched)
 {
-    local Vector Diff;
-    local Vector Segment;
-    local float SegmentLengthSquared;
-    local float OldestTimestamp;
-    local int i;
-
-    OldestTimestamp = Level.TimeSeconds - HexedNET.GetCompensationLimit();
-    for (i = Snapshots.Length - 1; i >= 0; --i)
+    if (bUseCylinderCollision && bCrouched != bNewCrouched)
     {
-        if (Snapshots[i].Timestamp < OldestTimestamp)
-            break;
-        Diff = TestLocation - Snapshots[i].Location;
-        if (i + 1 < Snapshots.Length)
+        bCrouched = bNewCrouched;
+        if (bCrouched)
         {
-            Segment = Snapshots[i + 1].Location - Snapshots[i].Location;
-            SegmentLengthSquared = Segment dot Segment;
-            if (SegmentLengthSquared > 0)
-                Diff -= Segment * FClamp((Diff dot Segment) / SegmentLengthSquared, 0.0, 1.0);
+            SetCollisionSize(Tracked.CrouchRadius, Tracked.CrouchHeight);
         }
-        if ((Diff dot Diff) <= Tolerance * Tolerance)
-            return true;
+        else
+        {
+            SetCollisionSize(Tracked.default.CollisionRadius, Tracked.default.CollisionHeight);
+        }
     }
-    return false;
 }
 
 event TakeDamage(int Damage,
@@ -210,6 +188,8 @@ event TakeDamage(int Damage,
 
 event Destroyed()
 {
+    if (HeadProbe != None)
+        HeadProbe.Destroy();
     LinkMesh(None);
     Super.Destroyed();
 }
@@ -218,6 +198,7 @@ function Tick(float DeltaTime)
 {
     local float OldestTimestamp;
     local int i;
+    local Vector HeadLocation;
 
     if (Tracked != None)
     {
@@ -232,13 +213,68 @@ function Tick(float DeltaTime)
         Snapshots[i].Location = Tracked.Location;
         Snapshots[i].Rotation = Tracked.Rotation;
         Snapshots[i].bCrouched = Tracked.bIsCrouched;
+        Snapshots[i].bValidHead = false;
+        if (HexedNET.bHistoricalHeadshots && SupportsHistoricalHeadshots())
+        {
+            if (HeadProbe == None)
+            {
+                HeadProbe = Spawn(class'HxNTHeadPoseProbe', Self);
+                if (HeadProbe == None && !bWarnedHeadProbe)
+                {
+                    Warn("HexedNET: could not spawn head pose surrogate for" @ Tracked);
+                    bWarnedHeadProbe = true;
+                }
+            }
+            if (HeadProbe != None && HeadProbe.Capture(Tracked, HeadLocation))
+            {
+                bWarnedHeadProbe = false;
+                Snapshots[i].HeadOffset = HeadLocation - Tracked.Location;
+                Snapshots[i].HeadRadius = Tracked.HeadRadius * Tracked.HeadScale;
+                Snapshots[i].HeadMesh = Tracked.Mesh;
+                Snapshots[i].HeadBone = Tracked.HeadBone;
+                Snapshots[i].bValidHead = true;
+            }
+            else if (HeadProbe != None && !bWarnedHeadProbe)
+            {
+                Warn("HexedNET: could not capture head pose for" @ Tracked);
+                bWarnedHeadProbe = true;
+            }
+        }
     }
+}
+
+final function bool SupportsHistoricalHeadshots()
+{
+    return Level.NetMode == NM_DedicatedServer && Tracked != None && bUseCylinderCollision
+        && Tracked.bUseCylinderCollision && Tracked.Mesh != None && Tracked.HeadBone != ''
+        && Tracked.IsA('xPawn');
+}
+
+// Returns -1 when history is unavailable, otherwise 0 for body or 1 for head.
+final function int HistoricalHeadShot(Vector HitLocation, Vector Direction)
+{
+    local Vector Segment, Diff;
+    local float Projection, SizeSquared;
+
+    if (!bHasRewoundHead || Tracked == None)
+        return -1;
+    Segment = Direction * (2.0 * (CollisionHeight + CollisionRadius));
+    SizeSquared = Segment dot Segment;
+    Diff = Tracked.Location + RewoundHeadOffset - HitLocation;
+    if (SizeSquared > 0.0)
+    {
+        Projection = FClamp((Segment dot Diff) / SizeSquared, 0.0, 1.0);
+        Diff -= Projection * Segment;
+    }
+    if (VSize(Diff) < RewoundHeadRadius)
+        return 1;
+    return 0;
 }
 
 // TODO: what about self-inflicted splash damage if target is close?
 // By updating to collide in the current target location (instead of past location),
 // players might wrongfully avoid self-inflicted splash damage.
-function Pawn GetTracked(out Vector HitLocation)
+function Actor GetTracked(out Vector HitLocation)
 {
     if (Tracked != None)
     {
@@ -246,6 +282,88 @@ function Pawn GetTracked(out Vector HitLocation)
         HitLocation = HitLocation + (Tracked.Location - Location);
     }
     return Tracked;
+}
+
+final function AdjustHeadshotTrace(out Vector HitLocation, out Vector Direction)
+{
+    local Vector Offset;
+    local float RadiusScale;
+    local float HeightScale;
+
+    if (Tracked == None || !bUseCylinderCollision || !Tracked.bUseCylinderCollision)
+        return;
+    if (CollisionRadius <= 0 || CollisionHeight <= 0
+        || Tracked.CollisionRadius <= 0 || Tracked.CollisionHeight <= 0)
+    {
+        Warn("HexedNET: invalid cylinder size for headshot adjustment");
+        return;
+    }
+    RadiusScale = Tracked.CollisionRadius / CollisionRadius;
+    HeightScale = Tracked.CollisionHeight / CollisionHeight;
+    if (RadiusScale == 1.0 && HeightScale == 1.0)
+        return;
+    Offset = HitLocation - Tracked.Location;
+    Offset.X *= RadiusScale;
+    Offset.Y *= RadiusScale;
+    Offset.Z *= HeightScale;
+    HitLocation = Tracked.Location + Offset;
+    Direction.X *= RadiusScale;
+    Direction.Y *= RadiusScale;
+    Direction.Z *= HeightScale;
+    Direction = Normal(Direction);
+}
+
+// TODO: TELEPORTS! Both here and in Rewind() we should take teleports into account.
+// Requires additional logic to track the snapshot where a teleport occurred
+// Is checking Tracked.bJustTeleported enough?
+function bool IsReasonableBAS(Vector BASStart,
+                              Vector BASDir,
+                              float SpaceToleranceSq,
+                              float AngleTolerance,
+                              float TimeTolerance)
+{
+    local Vector Diff;
+    local Vector Delta;
+    local float DeltaSizeSq;
+    local float TemporalLimit;
+    local int i;
+
+    if (Snapshots.Length > 0)
+    {
+        TemporalLimit = Level.TimeSeconds - TimeTolerance;
+        i = Snapshots.Length - 1;
+        if (Snapshots[i].Timestamp < TemporalLimit)
+        {
+            return false;
+        }
+        Diff = BASStart - Snapshots[i].Location;
+        if (Diff dot Diff <= SpaceToleranceSq
+            && BASDir dot Vector(Snapshots[i].Rotation) >= AngleTolerance)
+        {
+            return true;
+        }
+        for (i = Snapshots.Length - 2; i >= 0; --i)
+        {
+            Diff = BASStart - Snapshots[i].Location;
+            Delta = Snapshots[i + 1].Location - Snapshots[i].Location;
+            DeltaSizeSq = Delta dot Delta;
+            if (DeltaSizeSq > 0)
+            {
+                Diff -= Delta * FClamp((Diff dot Delta) / DeltaSizeSq, 0.0, 1.0);
+            }
+            if (Diff dot Diff <= SpaceToleranceSq
+                && (BASDir dot Vector(Snapshots[i + 1].Rotation) >= AngleTolerance
+                    || BASDir dot Vector(Snapshots[i].Rotation) >= AngleTolerance))
+            {
+                return true;
+            }
+            if (Snapshots[i].Timestamp < TemporalLimit)
+            {
+                break;
+            }
+        }
+    }
+    return false;
 }
 
 final function int FindLowerBound(float Timestamp)
@@ -284,19 +402,6 @@ final function float GetAlpha(float Value, float A, float B)
 
 defaultproperties
 {
-    RemoteRole=ROLE_None
-    Physics=PHYS_None
-    bCollideActors=false
-    bCollideWorld=false
-    bBlockActors=false
-    bBlockPlayers=false
-    bProjTarget=false
-    bBlockProjectiles=false
-    bDisturbFluidSurface=false
-    bCanBeDamaged=false
-    bAcceptsProjectors=false
-    bCanTeleport=false
-    bHidden=true
     bOnlyDirtyReplication=true
     bSkipActorPropertyReplication=true
 }

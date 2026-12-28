@@ -4,8 +4,6 @@ class HxNet_RocketLauncher extends RocketLauncher
     HideDropDown
     CacheExempt;
 
-var private HxNTClient Client;
-var private int StopTime[2];
 var private Pawn ClientSeekTarget;
 
 replication
@@ -14,13 +12,7 @@ replication
         ClientSeekTarget;
 
     reliable if (Role < Role_Authority)
-        ServerStartFireBAS, ServerStartFireSynced, ServerStopFireBAS;
-}
-
-simulated function bool WantsLagCompensation()
-{
-    return class'HxNTWeapon'.static.ValidateClient(Level, Instigator, Client)
-        && Client.WantsLagCompensation();
+        ServerStartFireBAS, ServerStartFireSYN, ServerStopFireBAS;
 }
 
 simulated event WeaponTick(float DT)
@@ -34,7 +26,6 @@ simulated event WeaponTick(float DT)
     {
         SeekTarget = ClientSeekTarget;
     }
-    class'HxNTWeapon'.static.CheckStopFire(Self, StopTime[0], StopTime[1]);
 }
 
 simulated event ClientStopFire(int Mode)
@@ -43,9 +34,8 @@ simulated event ClientStopFire(int Mode)
 
     if (Role < ROLE_Authority && HxNet_RocketMultiFire(FireMode[Mode]) != None
         && HxNet_RocketMultiFire(FireMode[Mode]).Load < 3
-        && WantsLagCompensation() && ReadyToFire(Mode))
+        && ReadyToFire(Mode) && HxNet_RocketMultiFire(FireMode[Mode]).PrepareStopFire(BAS))
     {
-        HxNet_RocketMultiFire(FireMode[Mode]).PrepareBAS(BAS,, true);
         StopFire(Mode);
         ServerStopFireBAS(Mode, BAS);
     }
@@ -53,46 +43,57 @@ simulated event ClientStopFire(int Mode)
     {
         Super.ClientStopFire(Mode);
     }
-    StopTime[Mode] = 0;
 }
 
 simulated event ClientStartFire(int Mode)
 {
+    local HxNTWeapon.EHxNTFireType FireType;
     local HxNTWeapon.HxBAS BAS;
     local int OtherMode;
 
-	if (RocketMultiFire(FireMode[Mode]) != None)
-	{
-		SetTightSpread(false);
-	}
+    if (RocketMultiFire(FireMode[Mode]) != None)
+    {
+        SetTightSpread(false);
+    }
     else
     {
         OtherMode = int(Mode == 0);
-		if (FireMode[OtherMode].bIsFiring || (FireMode[OtherMode].NextFireTime > Level.TimeSeconds))
-		{
-			if (FireMode[OtherMode].Load > 0)
+        if (FireMode[OtherMode].bIsFiring || (FireMode[OtherMode].NextFireTime > Level.TimeSeconds))
+        {
+            if (FireMode[OtherMode].Load > 0)
             {
-				SetTightSpread(true);
+                SetTightSpread(true);
             }
-			return;
-		}
-	}
+            return;
+        }
+    }
     if (!Pawn(Owner).Controller.IsInState('GameEnded')
         && !Pawn(Owner).Controller.IsInState('RoundEnded')
         && StartFire(Mode) && Role < ROLE_Authority)
     {
-        if (!WantsLagCompensation())
+        if (HxNet_RocketFire(FireMode[Mode]) != None)
         {
-            ServerStartFire(Mode);
-        }
-        else if (HxNet_RocketFire(FireMode[Mode]) != None)
-        {
-            HxNet_RocketFire(FireMode[Mode]).PrepareBAS(BAS, StopTime[Mode]);
-            ServerStartFireBAS(Mode, BAS);
+            FireType = HxNet_RocketFire(FireMode[Mode]).PrepareStartFire(BAS);
         }
         else
         {
-            ServerStartFireSynced(Mode, HxNet_RocketMultiFire(FireMode[Mode]).PrepareTimestamp());
+            FireType = HxNet_RocketMultiFire(FireMode[Mode]).PrepareStartFire(BAS);
+        }
+        switch (FireType)
+        {
+            case HX_NT_StartFire:
+                ServerStartFire(Mode);
+                break;
+            case HX_NT_StartFireBAS:
+                ServerStartFireBAS(Mode, BAS);
+                break;
+            case HX_NT_StartFireSYN:
+                ServerStartFireSYN(Mode, BAS.Timestamp);
+                break;
+            default:
+                Warn(Class$":"@FireMode[Mode].Class@"requested an unsupported StartFire RPC!");
+                ServerStartFire(Mode);
+                break;
         }
     }
 }
@@ -101,40 +102,39 @@ function ServerStopFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
     if (FireMode[Mode].bIsFiring)
     {
-        HxNet_RocketMultiFire(FireMode[Mode]).ApplyBAS(BAS, true);
+        HxNet_RocketMultiFire(FireMode[Mode]).ApplyBAS(BAS);
     }
     ServerStopFire(Mode);
 }
 
 function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
-    HxNet_RocketFire(FireMode[Mode]).ApplyBAS(BAS);
     ServerStartFire(Mode);
+    HxNet_RocketFire(FireMode[Mode]).ApplyBAS(BAS);
 }
 
-function ServerStartFireSynced(byte Mode, float Timestamp)
+function ServerStartFireSYN(byte Mode, float Timestamp)
 {
-    HxNet_RocketMultiFire(FireMode[Mode]).ApplyTimestamp(Timestamp);
     ServerStartFire(Mode);
+    HxNet_RocketMultiFire(FireMode[Mode]).ApplyTimestamp(Timestamp);
 }
 
 simulated function bool StartFire(int Mode)
 {
     local float MaxDelay;
 
+    if (Role < ROLE_Authority)
+    {
+        return class'HxNTWeapon'.static.FixExclusiveModeSwitch(Self, Mode, Super.StartFire(Mode));
+    }
     MaxDelay = Level.TimeSeconds - FireMode[Mode].NextFireTime;
     if (Super.StartFire(Mode))
     {
-        if (Role < ROLE_Authority)
-        {
-            FireMode[Mode].bIsFiring =
-                FireMode[Mode].NextFireTime <= Level.TimeSeconds + FireMode[Mode].PreFireTime;
-        }
-        else if (HxNet_RocketFire(FireMode[Mode]) != None)
+        if (HxNet_RocketFire(FireMode[Mode]) != None)
         {
             HxNet_RocketFire(FireMode[Mode]).SynchronizeFireTime(MaxDelay);
         }
-        return FireMode[Mode].bIsFiring;
+        return true;
     }
     return false;
 }

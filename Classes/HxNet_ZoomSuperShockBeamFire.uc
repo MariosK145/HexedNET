@@ -58,7 +58,16 @@ function TracePart(Vector Start, Vector End, Vector X, Rotator Dir, Pawn Ignore)
     else if (HexedNET != None)
     {
         class'HxNet_SuperShockBeamFire'.static.StaticDoTrace(
-            HexedNET, Self, Start, End, X, Dir, Ignore, GetCompensationTime(), ClientHit, bDoRecon);
+            HexedNET,
+            Self,
+            Start,
+            End,
+            X,
+            Dir,
+            Ignore,
+            GetCompensationTime(),
+            ExpectedHit,
+            bUseCSC);
     }
     else
     {
@@ -76,16 +85,11 @@ function bool AllowMultiHit()
     return bAllowMultiHit;
 }
 
-function GetStartAndAim(out Vector Start, out Rotator Aim)
+function ApplyWeaponOffsetAndSpread()
 {
-    Start = Instigator.Location + Instigator.EyePosition();
-    Aim = AdjustAim(Start, AimError);
-}
-
-function Rotator ApplySpread(Vector Aim)
-{
-    return Rotator(
-        Aim + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
+    BASAim = Rotator(
+        Vector(BASAim)
+        + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
 }
 
 defaultproperties

@@ -7,11 +7,18 @@ struct HxBAS
     var float X;
     var float Y;
     var float Z;
-    var int Yaw;
-    var int Pitch;
+    var int Aim;
 };
 
-static function LoadDefaultConfig(Weapon W, class<Weapon> BaseClass, bool bClearConfig)
+enum EHxNTFireType
+{
+    HX_NT_StartFire,
+    HX_NT_StartFireBAS,
+    HX_NT_StartFireCSC,
+    HX_NT_StartFireSYN,
+};
+
+static final function LoadDefaultConfig(Weapon W, class<Weapon> BaseClass, bool bClearConfig)
 {
     if (bClearConfig)
     {
@@ -31,10 +38,10 @@ static function LoadDefaultConfig(Weapon W, class<Weapon> BaseClass, bool bClear
     W.CustomCrosshairTextureName = W.default.CustomCrosshairTextureName;
 }
 
-static function bool ValidateClient(LevelInfo Level,
-                                    Pawn Instigator,
-                                    out HxNTClient Client,
-                                    optional out MutHexedNET HexedNET)
+static final function bool ValidateClient(LevelInfo Level,
+                                          Pawn Instigator,
+                                          out HxNTClient Client,
+                                          optional out MutHexedNET HexedNET)
 {
     if (Client != None)
     {
@@ -62,37 +69,31 @@ static function bool ValidateClient(LevelInfo Level,
     return Client != None;
 }
 
-static final function CheckStopFire(Weapon W, out int StopTime, out int AltStopFireTime)
+// This function fixes a bug from the stock logic. Weapon.StartFire only updates the NextFireTime
+// with the alternate mode when bModeExclusive = true after having already set bIsFiring to true,
+// and it doesn't recheck it. The bModeExclusive check and NextFireTime update should happen before
+// calling ReadyToFire. Since we can't easily fix something on the base Weapon class, the best we
+// can do is to fix bIsFiring here after StartFire executed.
+static final function bool FixExclusiveModeSwitch(Weapon W, int Mode, bool bFire)
 {
-    if (W.Level.Role == ROLE_Authority)
+    local int AltMode;
+
+    AltMode = int(Mode == 0);
+    if (bFire && W.FireMode[AltMode].bModeExclusive)
     {
-        return;
+        bFire = W.FireMode[Mode].NextFireTime <= W.Level.TimeSeconds + W.FireMode[Mode].PreFireTime;
+        W.FireMode[Mode].bIsFiring = bFire;
     }
-    if (StopTime > 0)
-    {
-        --StopTime;
-        if (StopTime == 0 && W.Instigator.Controller.bFire > 0 && W.FireMode[0].bIsFiring)
-        {
-            W.ClientStopFire(0);
-        }
-    }
-    if (AltStopFireTime > 0)
-    {
-        --AltStopFireTime;
-        if (AltStopFireTime == 0 && W.Instigator.Controller.bAltFire > 0 && W.FireMode[1].bIsFiring)
-        {
-            W.ClientStopFire(1);
-        }
-    }
+    return bFire;
 }
 
-static function InstantFireTrace(MutHexedNET HexedNET,
-                                 InstantFire WF,
-                                 Vector Start,
-                                 Rotator Dir,
-                                 float CompensationTime,
-                                 optional Actor ClientHit,
-                                 optional bool bDoRecon)
+static final function InstantFireTrace(MutHexedNET HexedNET,
+                                       InstantFire WF,
+                                       Vector Start,
+                                       Rotator Dir,
+                                       float CompensationTime,
+                                       optional Actor ExpectedHit,
+                                       optional bool bUseCSC)
 {
     local Vector X;
     local Vector End;
@@ -115,10 +116,10 @@ static function InstantFireTrace(MutHexedNET HexedNET,
         End = Start + WF.TraceRange * X;
         if (bRewind)
         {
-            if (bDoRecon)
+            if (bUseCSC)
             {
                 Hit = HexedNET.ReconTrace(
-                    WF.Weapon, HitLocation, HitNormal, End, Start, CompensationTime, ClientHit);
+                    WF.Weapon, HitLocation, HitNormal, End, Start, CompensationTime, ExpectedHit);
             }
             else
             {
@@ -126,6 +127,7 @@ static function InstantFireTrace(MutHexedNET HexedNET,
                 Hit = HexedNET.RewoundTrace(WF.Weapon, HitLocation, HitNormal, End, Start);
             }
             HexedNET.UndoRewind();
+            HexedNET.LogTraceResult(WF.Instigator, Hit, HitLocation, bUseCSC, ExpectedHit);
             bRewind = false;
         }
         else
@@ -144,8 +146,9 @@ static function InstantFireTrace(MutHexedNET HexedNET,
             }
             else if (!Hit.bWorldGeometry)
             {
-                if (Hit.IsA('Vehicle')
+                if ((Hit.IsA('Vehicle')
                     || (!Hit.IsA('Pawn') && !Hit.IsA('HitScanBlockingVolume')))
+                    && WeaponAttachment(WF.Weapon.ThirdPersonActor) != None)
                 {
                     WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(
                         Hit, HitLocation, HitNormal);
@@ -172,7 +175,8 @@ static function InstantFireTrace(MutHexedNET HexedNET,
         {
             HitLocation = End;
             HitNormal = Vect(0, 0, 0);
-            WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(Hit, HitLocation, HitNormal);
+            if (WeaponAttachment(WF.Weapon.ThirdPersonActor) != None)
+                WeaponAttachment(WF.Weapon.ThirdPersonActor).UpdateHit(Hit, HitLocation, HitNormal);
         }
         WF.SpawnBeamEffect(Start, Dir, HitLocation, HitNormal, ReflectNum);
         if (WF.Level.NetMode != NM_Client && bDoReflect && ++ReflectNum < 4)

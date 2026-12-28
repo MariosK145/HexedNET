@@ -4,89 +4,66 @@ class HxNet_SuperShockRifle extends SuperShockRifle
     HideDropDown
     CacheExempt;
 
-var private HxNTClient Client;
-var private int StopTime[2];
-
 replication
 {
     reliable if (Role < ROLE_Authority)
-        ServerStartFireBAS, ServerStartFireBASRecon;
-}
-
-simulated function bool WantsLagCompensation()
-{
-    return class'HxNTWeapon'.static.ValidateClient(Level, Instigator, Client)
-        && Client.WantsLagCompensation();
-}
-
-simulated event WeaponTick(float DT)
-{
-    Super.WeaponTick(DT);
-    class'HxNTWeapon'.static.CheckStopFire(Self, StopTime[0], StopTime[1]);
-}
-
-simulated event ClientStopFire(int Mode)
-{
-    Super.ClientStopFire(Mode);
-    StopTime[Mode] = 0;
+        ServerStartFireBAS, ServerStartFireCSC;
 }
 
 simulated event ClientStartFire(int Mode)
 {
     local HxNTWeapon.HxBAS BAS;
-    local Actor ClientHit;
+    local Actor ExpectedHit;
 
     if (!Pawn(Owner).Controller.IsInState('GameEnded')
         && !Pawn(Owner).Controller.IsInState('RoundEnded')
         && StartFire(Mode) && Role < ROLE_Authority)
     {
-        if (HxNet_SuperShockBeamFire(FireMode[Mode]) != None && WantsLagCompensation())
+        switch (HxNet_SuperShockBeamFire(FireMode[Mode]).PrepareStartFire(BAS, ExpectedHit))
         {
-            if (HxNet_SuperShockBeamFire(FireMode[Mode]).PrepareBAS(BAS, StopTime[Mode], ClientHit))
-            {
-                ServerStartFireBASRecon(Mode, BAS, ClientHit);
-            }
-            else
-            {
+            case HX_NT_StartFire:
+                ServerStartFire(Mode);
+                break;
+            case HX_NT_StartFireBAS:
                 ServerStartFireBAS(Mode, BAS);
-            }
-        }
-        else
-        {
-            ServerStartFire(Mode);
+                break;
+            case HX_NT_StartFireCSC:
+                ServerStartFireCSC(Mode, BAS, ExpectedHit);
+                break;
+            default:
+                Warn(Class$":"@FireMode[Mode].Class@"requested an unsupported StartFire RPC!");
+                ServerStartFire(Mode);
+                break;
         }
     }
 }
 
 function ServerStartFireBAS(byte Mode, HxNTWeapon.HxBAS BAS)
 {
-    HxNet_SuperShockBeamFire(FireMode[Mode]).ApplyBAS(BAS);
     ServerStartFire(Mode);
+    HxNet_SuperShockBeamFire(FireMode[Mode]).ApplyBAS(BAS);
 }
 
-function ServerStartFireBASRecon(byte Mode, HxNTWeapon.HxBAS BAS, Actor ClientHit)
+function ServerStartFireCSC(byte Mode, HxNTWeapon.HxBAS BAS, Actor ExpectedHit)
 {
-    HxNet_SuperShockBeamFire(FireMode[Mode]).ApplyBAS(BAS, ClientHit, true);
     ServerStartFire(Mode);
+    HxNet_SuperShockBeamFire(FireMode[Mode]).ApplyBAS(BAS);
+    HxNet_SuperShockBeamFire(FireMode[Mode]).ApplyCSC(ExpectedHit);
 }
 
 simulated function bool StartFire(int Mode)
 {
     local float MaxDelay;
 
+    if (Role < ROLE_Authority)
+    {
+        return class'HxNTWeapon'.static.FixExclusiveModeSwitch(Self, Mode, Super.StartFire(Mode));
+    }
     MaxDelay = Level.TimeSeconds - FireMode[Mode].NextFireTime;
     if (Super.StartFire(Mode))
     {
-        if (Role < ROLE_Authority)
-        {
-            FireMode[Mode].bIsFiring =
-                FireMode[Mode].NextFireTime <= Level.TimeSeconds + FireMode[Mode].PreFireTime;
-        }
-        else if (HxNet_SuperShockBeamFire(FireMode[Mode]) != None)
-        {
-            HxNet_SuperShockBeamFire(FireMode[Mode]).SynchronizeFireTime(MaxDelay);
-        }
-        return FireMode[Mode].bIsFiring;
+        HxNet_SuperShockBeamFire(FireMode[Mode]).SynchronizeFireTime(MaxDelay);
+        return true;
     }
     return false;
 }

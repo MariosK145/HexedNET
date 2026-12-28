@@ -15,6 +15,8 @@ const DELTA_TIME_ALPHA = 0.008;
 
 var bool bLagCompensation;
 var config bool bEnableLagCompensation;
+var float LastRejectedHitNotice;
+var int RejectedHitNotices;
 var private PlayerController PlayerOwner;
 var private MutHexedNET MutatorOwner;
 var private bool bWaitingForPlayer;
@@ -24,9 +26,11 @@ var private int ConfigProjectileLimit;
 
 var private HxWeaponGroup Groups[WEAPON_GROUP_COUNT];
 var private bool bForceStartFireRPCs;
+var private float ForceStartFireThreshold;
 var private bool bClientSideCollisions;
 var private bool bClientUpdated;
 var private bool bReceivedPing;
+var private bool bHasPingReference;
 var private int Seed;
 var private int PingCount;
 var private int TickCount;
@@ -45,13 +49,13 @@ replication
 {
     reliable if (Role == ROLE_Authority && bNetInitial)
         Seed, PlayerOwner, ConfigPingFrequency, ConfigLagLimit, ConfigProjectileLimit,
-        bForceStartFireRPCs, bClientSideCollisions;
+        bForceStartFireRPCs, ForceStartFireThreshold, bClientSideCollisions;
 
     unreliable if (Role == ROLE_Authority)
         ClientPing;
 
     reliable if (Role == ROLE_Authority)
-        ClientSetAllowMultiHit;
+        ClientSetAllowMultiHit, ClientRejectedHit;
 
     unreliable if (Role < ROLE_Authority)
         ServerPing;
@@ -84,6 +88,7 @@ function SetupServer(MutHexedNET Mutator, PlayerController PC)
     ConfigLagLimit = Mutator.LagCompensationLimit;
     ConfigProjectileLimit = Mutator.ProjectileCompensationLimit;
     bForceStartFireRPCs = Mutator.bForceStartFireRPCs;
+    ForceStartFireThreshold = Mutator.ForceStartFireThreshold;
     bClientSideCollisions = Mutator.bClientSideCollisions;
     SetLagCompensationLimit(ConfigLagLimit);
     SetProjectileCompensationLimit(ConfigProjectileLimit);
@@ -128,7 +133,8 @@ simulated function Tick(float DeltaTime)
             {
                 ClientAvgDT = ClientAvgDT + (DeltaTime - ClientAvgDT) * DELTA_TIME_ALPHA;
             }
-            NewRTT = Level.TimeSeconds - PendingTimestamp - (ClientAvgDT + ServerAvgDT) * 0.5;
+            NewRTT = FMax(0.0,
+                Level.TimeSeconds - PendingTimestamp - (ClientAvgDT + ServerAvgDT) * 0.5);
             if (PingCount < WARMUP_COUNT)
             {
                 ++PingCount;
@@ -168,15 +174,35 @@ function ServerPing(float Timestamp)
 
 simulated function ClientPing(float Timestamp, float NewServerAvgDT, float ServerTimestamp)
 {
+    if (!(Timestamp >= 0.0 && Timestamp < float(MaxInt)
+        && ServerTimestamp >= 0.0 && ServerTimestamp < float(MaxInt)
+        && NewServerAvgDT > 0.0 && NewServerAvgDT <= Level.TimeDilation))
+    {
+        Warn("HexedNET: ignored invalid ping reply");
+        return;
+    }
+    if (bHasPingReference && Timestamp <= PendingTimestamp)
+    {
+        Warn("HexedNET: ignored out-of-order ping reply");
+        return;
+    }
     PendingTimestamp = Timestamp;
     ServerAvgDT = NewServerAvgDT;
     ReferenceTimestamp = ServerTimestamp;
     PingArrivalTime = Level.TimeSeconds;
     bReceivedPing = true;
+    bHasPingReference = true;
 }
 
 function ServerUpdateStats(float NewAvgRTT, float NewClientAvgDT)
 {
+    if (!(NewAvgRTT >= 0.0 && NewAvgRTT <= 60.0 * Level.TimeDilation
+        && NewClientAvgDT > 0.0 && NewClientAvgDT <= 1.0 * Level.TimeDilation))
+    {
+        Warn("HexedNET: ignored invalid timing statistics: RTT=" $ NewAvgRTT
+            $ " frame=" $ NewClientAvgDT);
+        return;
+    }
     AvgRTT = NewAvgRTT;
     ClientAvgDT = NewClientAvgDT;
 }
@@ -205,18 +231,24 @@ function ServerSetLagCompensation(bool bEnable)
     bLagCompensation = bEnable;
 }
 
+function NotifyRejectedHit(float Interval)
+{
+    if (LastRejectedHitNotice > 0.0 && Level.TimeSeconds - LastRejectedHitNotice < Interval)
+        return;
+    LastRejectedHitNotice = Level.TimeSeconds;
+    ClientRejectedHit();
+}
+
+simulated function ClientRejectedHit()
+{
+    ++RejectedHitNotices;
+    if (PlayerOwner != None)
+        PlayerOwner.ReceiveLocalizedMessage(class'HxNTUnstableConnectionMessage');
+}
+
 simulated function ClientSetAllowMultiHit(bool bEnable)
 {
     class'HxNet_ZoomSuperShockBeamFire'.default.bServerAllowMultiHit = bEnable;
-}
-
-simulated final function int GetStopFireTickCount()
-{
-    if (bForceStartFireRPCs)
-    {
-        return 2;
-    }
-    return 0;
 }
 
 simulated final function float GetAveragePing()
@@ -224,28 +256,39 @@ simulated final function float GetAveragePing()
     return (FMax(0.0, AvgRTT) / Level.TimeDilation);
 }
 
-simulated final function float GetCompensationTime()
+simulated final function float GetCompensationTime(optional float Adjustment)
 {
-    return FMin(FMax(0.0, AvgRTT), LagCompensationLimit);
+    return FClamp(FClamp(AvgRTT, 0.0, LagCompensationLimit) + Adjustment,
+        0.0, LagCompensationLimit);
 }
 
-simulated final function float GetRTTDeviation(float RTT)
+final function float GetRTTDeviation(float RTT)
 {
-    return FClamp((RTT - AvgRTT) * 0.5, -AvgRTT, LagCompensationLimit - AvgRTT);
+    // Apply the limit to the adjusted time, not to an offset from an uncapped RTT.
+    return FClamp((RTT + FMax(0.0, AvgRTT)) * 0.5, 0.0, LagCompensationLimit)
+        - GetCompensationTime();
 }
 
-simulated function float GetReferenceTimestamp()
+simulated final function float GetReferenceTimestamp()
 {
     return ReferenceTimestamp + (Level.TimeSeconds - PingArrivalTime);
 }
 
-simulated final function float GetProjectileCompensationTime(bool bEarlyFireEffect)
+simulated final function float GetProjectileCompensationTime(bool bEarlyFireEffect,
+                                                            optional float Adjustment)
 {
+    local float CompensationTime;
+
     if (bEarlyFireEffect)
     {
-        return FMin(FMax(0.0, AvgRTT), ProjectileCompensationLimit);
+        CompensationTime = AvgRTT;
     }
-    return FMin(FMax(0.0, AvgRTT - ClientAvgDT), ProjectileCompensationLimit);
+    else
+    {
+        CompensationTime = AvgRTT - ClientAvgDT;
+    }
+    return FClamp(FClamp(CompensationTime, 0.0, ProjectileCompensationLimit) + Adjustment,
+        0.0, ProjectileCompensationLimit);
 }
 
 simulated final function float GetProjectileDelay()
@@ -256,6 +299,11 @@ simulated final function float GetProjectileDelay()
 simulated final function bool WantsLagCompensation()
 {
     return bLagCompensation;
+}
+
+simulated final function bool WantsStopFire(float FireInterval)
+{
+    return bForceStartFireRPCs && FireInterval >= ForceStartFireThreshold;
 }
 
 simulated final function bool WantsClientSideCollision()

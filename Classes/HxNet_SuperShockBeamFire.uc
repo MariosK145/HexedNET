@@ -43,7 +43,16 @@ function TracePart(Vector Start, Vector End, Vector X, Rotator Dir, Pawn Ignore)
     else if (HexedNET != None)
     {
         StaticDoTrace(
-            HexedNET, Self, Start, End, X, Dir, Ignore, GetCompensationTime(), ClientHit, bDoRecon);
+            HexedNET,
+            Self,
+            Start,
+            End,
+            X,
+            Dir,
+            Ignore,
+            GetCompensationTime(),
+            ExpectedHit,
+            bUseCSC);
     }
     else
     {
@@ -59,13 +68,13 @@ static function StaticDoTrace(MutHexedNET HexedNET,
                               Rotator Dir,
                               Pawn Ignore,
                               float CompensationTime,
-                              optional Actor ClientHit,
-                              optional bool bDoRecon)
+                              optional Actor ExpectedHit,
+                              optional bool bUseCSC)
 {
-    if (bDoRecon)
+    if (bUseCSC)
     {
         StaticTracePart(
-            HexedNET, WF, Start, End, X, Dir, Ignore, CompensationTime, ClientHit, bDoRecon);
+            HexedNET, WF, Start, End, X, Dir, Ignore, CompensationTime, ExpectedHit, bUseCSC);
     }
     else
     {
@@ -83,15 +92,15 @@ static function StaticTracePart(MutHexedNET HexedNET,
                                 Rotator Dir,
                                 Pawn Ignore,
                                 float CompensationTime,
-                                optional Actor ClientHit,
-                                optional bool bDoRecon)
+                                optional Actor ExpectedHit,
+                                optional bool bUseCSC)
 {
     local Vector HitLocation;
     local Vector PastLocation;
     local Vector HitNormal;
     local Actor Hit;
 
-    if (bDoRecon)
+    if (bUseCSC)
     {
         Hit = HexedNET.ReconTrace(
             WF.Weapon,
@@ -100,7 +109,7 @@ static function StaticTracePart(MutHexedNET HexedNET,
             End,
             Start,
             CompensationTime,
-            ClientHit,
+            ExpectedHit,
             PastLocation);
     }
     else
@@ -160,16 +169,11 @@ static function StaticClientTracePart(SuperShockBeamFire WF,
     WF.SpawnBeamEffect(Start, Dir, HitLocation, HitNormal, 0);
 }
 
-function GetStartAndAim(out Vector Start, out Rotator Aim)
+function ApplyWeaponOffsetAndSpread()
 {
-    Start = Instigator.Location + Instigator.EyePosition();
-    Aim = AdjustAim(Start, AimError);
-}
-
-function Rotator ApplySpread(Vector Aim)
-{
-    return Rotator(
-        Aim + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
+    BASAim = Rotator(
+        Vector(BASAim)
+        + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
 }
 
 defaultproperties

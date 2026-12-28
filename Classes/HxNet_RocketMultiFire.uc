@@ -4,6 +4,7 @@ class HxNet_RocketMultiFire extends RocketMultiFire
 var class<RocketProj> RocketClass;
 var class<SeekingRocketProj> SeekingRocketClass;
 var private float DelayedLoad;
+var private int NextFlockGroup;
 #include Classes\Include\HxNTBaseProjectileFire.uci
 
 function SaveDelayedState()
@@ -22,7 +23,9 @@ function DoFireEffect()
     local array<RocketProj> FiredRockets;
     local bool bCurl;
     local float SavedLoad;
+    local int OwnerID;
     local int SpawnCount;
+    local int FlockGroup;
     local int p;
     local int q;
     local int i;
@@ -126,17 +129,35 @@ function DoFireEffect()
     }
     else
     {
+        if (SpawnCount > 1)
+        {
+            if (class'HxNet_RocketMultiFire'.default.NextFlockGroup == MaxInt)
+                class'HxNet_RocketMultiFire'.default.NextFlockGroup = 0;
+            FlockGroup = ++class'HxNet_RocketMultiFire'.default.NextFlockGroup;
+        }
+        if (Instigator.PlayerReplicationInfo != None)
+        {
+            OwnerID = Instigator.PlayerReplicationInfo.PlayerID;
+        }
+        else
+        {
+            OwnerID = -1;
+        }
         for (p = 0; p < FiredRockets.Length; ++p)
         {
             if (HxNet_RocketProj(FiredRockets[p]) != None)
             {
                 HxNet_RocketProj(FiredRockets[p]).Client = Client;
                 HxNet_RocketProj(FiredRockets[p]).Index = p;
+                HxNet_RocketProj(FiredRockets[p]).FlockGroup = FlockGroup;
+                HxNet_RocketProj(FiredRockets[p]).OwnerID = OwnerID;
             }
             else if (HxNet_SeekingRocketProj(FiredRockets[p]) != None)
             {
                 HxNet_SeekingRocketProj(FiredRockets[p]).Client = Client;
                 HxNet_SeekingRocketProj(FiredRockets[p]).Index = p;
+                HxNet_SeekingRocketProj(FiredRockets[p]).FlockGroup = FlockGroup;
+                HxNet_SeekingRocketProj(FiredRockets[p]).OwnerID = OwnerID;
             }
             WeaponInfo.AssignUniqueID(FiredRockets[p]);
         }

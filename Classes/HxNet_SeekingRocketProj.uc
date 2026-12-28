@@ -3,6 +3,8 @@ class HxNet_SeekingRocketProj extends SeekingRocketProj;
 var HxNTClient Client;
 var int UID;
 var int Index;
+var int FlockGroup;
+var int OwnerID;
 var bool bShouldRemove;
 
 var private HxNTWeaponInfo WeaponInfo;
@@ -17,7 +19,7 @@ replication
         DoMove, DoSetLocation;
 
     reliable if (Role == ROLE_Authority && bNetInitial)
-        Client, UID, Index;
+        Client, UID, Index, OwnerID, FlockGroup;
 }
 
 simulated event PostNetBeginPlay()
@@ -141,9 +143,13 @@ simulated function PopulateFlock()
     local HxNet_SeekingRocketProj R;
     local int i;
 
+    if (FlockGroup == 0)
+        return;
     foreach DynamicActors(class'HxNet_SeekingRocketProj', R)
     {
-        if (R != Self && R.FlockIndex == Self.FlockIndex)
+        if (R != Self && R.FlockGroup == FlockGroup
+            && R.OwnerID == OwnerID && R.FlockIndex == FlockIndex
+            && R.Index != Index && R.Index >= 0 && R.Index <= 2)
         {
             SetDeterministicFlock(R);
             R.SetDeterministicFlock(Self);
@@ -158,6 +164,12 @@ simulated function PopulateFlock()
 
 simulated function SetDeterministicFlock(HxNet_SeekingRocketProj P)
 {
+    if (P == None)
+        return;
+    if (Index < 0 || Index > 2 || P.Index < 0 || P.Index > 2)
+        return;
+    if (P.Index == Index)
+        return;
     switch (Index)
     {
         case 0:

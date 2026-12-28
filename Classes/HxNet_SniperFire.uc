@@ -20,6 +20,7 @@ function DoTrace(Vector Start, Rotator Dir)
     local float TmpTraceRange;
     local bool bDoReflect;
     local bool bRewind;
+    local bool bRewoundTrace;
     local int Damage;
     local int ReflectNum;
     local int ArcsRemaining;
@@ -45,14 +46,15 @@ function DoTrace(Vector Start, Rotator Dir)
     while (true)
     {
         bDoReflect = false;
+        bRewoundTrace = false;
         X = Vector(Dir);
         End = Start + TmpTraceRange * X;
         if (bRewind)
         {
-            if (bDoRecon)
+            if (bUseCSC)
             {
                 Hit = HexedNET.ReconTrace(
-                    Weapon, HitLocation, HitNormal, End, Start, GetCompensationTime(), ClientHit);
+                    Weapon, HitLocation, HitNormal, End, Start, GetCompensationTime(), ExpectedHit);
             }
             else
             {
@@ -60,6 +62,7 @@ function DoTrace(Vector Start, Rotator Dir)
                 Hit = HexedNET.RewoundTrace(Weapon, HitLocation, HitNormal, End, Start);
             }
             HexedNET.UndoRewind();
+            bRewoundTrace = true;
             TmpHitEmitClass = class'HxNet_NewLightningBolt';
             bRewind = false;
         }
@@ -98,7 +101,9 @@ function DoTrace(Vector Start, Rotator Dir)
                             DamageTypeHeadShot);
                     }
                     else if (Pawn(Hit) != None && ArcsRemaining == NumArcs
-                        && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))
+                        && ((bRewoundTrace
+                                && HexedNET.IsRewoundHeadShot(Pawn(Hit), HitLocation, X))
+                            || (!bRewoundTrace && Pawn(Hit).IsHeadShot(HitLocation, X, 1.0))))
                     {
                         Hit.TakeDamage(
                             Damage * HeadShotDamageMult,
@@ -200,16 +205,11 @@ function Vector GetArcStart(Vector EffectOffset)
         + EffectOffset.Z * Z;
 }
 
-function GetStartAndAim(out Vector Start, out Rotator Aim)
+function ApplyWeaponOffsetAndSpread()
 {
-    Start = Instigator.Location + Instigator.EyePosition();
-    Aim = AdjustAim(Start, AimError);
-}
-
-function Rotator ApplySpread(Vector Aim)
-{
-    return Rotator(
-        Aim + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
+    BASAim = Rotator(
+        Vector(BASAim)
+        + WeaponInfo.Generator.RandVect() * WeaponInfo.Generator.RandFloat() * Spread);
 }
 
 defaultproperties
