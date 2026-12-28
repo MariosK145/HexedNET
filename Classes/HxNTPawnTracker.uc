@@ -1,4 +1,4 @@
-class HxNTPawnTracker extends Actor;
+class HxNTPawnTracker extends HxNTActorTracker;
 
 struct PawnHistoryElement
 {
@@ -29,8 +29,10 @@ function PostBeginPlay()
     HexedNET = MutHexedNET(Owner);
 }
 
-function SetTracked(Pawn P)
+function SetTracked(Actor T)
 {
+    if (!T.IsA('Pawn'))
+        return;
     if (HeadProbe != None)
     {
         HeadProbe.Destroy();
@@ -38,7 +40,7 @@ function SetTracked(Pawn P)
     }
     bHasRewoundHead = false;
     bWarnedHeadProbe = false;
-    Tracked = P;
+    Tracked = Pawn(T);
     SetOwner(Tracked);
     bUseCylinderCollision = Tracked.bUseCylinderCollision;
     bCrouched = Tracked.bIsCrouched;
@@ -78,7 +80,15 @@ function SetTracked(Pawn P)
     Snapshots.Length = 0;
 }
 
-final function Rewind(float CompensationTime)
+function Rewind(float CompensationTime)
+{
+    if (SoftRewind(CompensationTime))
+    {
+        SetCollision(true);
+    }
+}
+
+function bool SoftRewind(float CompensationTime)
 {
     local float TargetTimestamp;
     local float Alpha;
@@ -88,7 +98,7 @@ final function Rewind(float CompensationTime)
     bHasRewoundHead = false;
     if (Tracked == None || Tracked.DrivenVehicle != None)
     {
-       return;
+       return false;
     }
     TargetTimestamp = Level.TimeSeconds - CompensationTime;
     SetCollision(false);
@@ -141,15 +151,11 @@ final function Rewind(float CompensationTime)
     // occupied (if gunner then works fine) - Calypto
     // Do not enable collision for passenger seats to prevent the phantom cylinder shield
     // A vehicle attached to another vehicle is a passenger seat
-    if (Tracked.bCollideActors
-        && (!Tracked.IsA('Vehicle') || Tracked.Base == None || !Tracked.Base.IsA('Vehicle')))
-    {
-        // Enable collision for infantry and main vehicles
-        SetCollision(true);
-    }
+    return Tracked.bCollideActors
+        && (!Tracked.IsA('Vehicle') || Tracked.Base == None || !Tracked.Base.IsA('Vehicle'));
 }
 
-final function UndoRewind()
+function UndoRewind()
 {
     SetCollision(false);
 }
@@ -268,7 +274,7 @@ final function int HistoricalHeadShot(Vector HitLocation, Vector Direction)
 // TODO: what about self-inflicted splash damage if target is close?
 // By updating to collide in the current target location (instead of past location),
 // players might wrongfully avoid self-inflicted splash damage.
-function Pawn GetTracked(out Vector HitLocation)
+function Actor GetTracked(out Vector HitLocation)
 {
     if (Tracked != None)
     {
@@ -396,19 +402,6 @@ final function float GetAlpha(float Value, float A, float B)
 
 defaultproperties
 {
-    RemoteRole=ROLE_None
-    Physics=PHYS_None
-    bCollideActors=false
-    bCollideWorld=false
-    bBlockActors=false
-    bBlockPlayers=false
-    bProjTarget=false
-    bBlockProjectiles=false
-    bDisturbFluidSurface=false
-    bCanBeDamaged=false
-    bAcceptsProjectors=false
-    bCanTeleport=false
-    bHidden=true
     bOnlyDirtyReplication=true
     bSkipActorPropertyReplication=true
 }
